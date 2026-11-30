@@ -47,6 +47,8 @@ def parse_args():
     ap.add_argument("--run-name", default="full", help="output subfolder + MLflow run name (v1 = full)")
     ap.add_argument("--init-adapter", help="start from this trained adapter (the champion's) instead of a fresh one")
     ap.add_argument("--max-steps", type=int, default=-1, help="stop after N optimizer steps (-1 = one full epoch)")
+    ap.add_argument("--chat-template-from", help="for a BASE --model: borrow this model's chat layout "
+                    "(meta-llama/Meta-Llama-3-8B-Instruct) and set up the chat-marker rows")
     return ap.parse_args()
 
 
@@ -99,6 +101,27 @@ def qlora_configs():
     return quant, lora
 
 
+CHAT_TOKENS = ("<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>")  # the markers Instruct's layout uses
+
+
+def init_chat_rows(model, tokenizer) -> None:
+    """For fine-tuning the BASE model (or a model made from it): its rows for Instruct's chat markers
+    were never trained (near zero), so it may never learn to end a turn. The end-of-turn marker takes
+    the end-of-document marker's rows (input and output layer): the base model predicts that one
+    whenever a text ends, so it can end an answer from the start. The two speaker-name markers (input
+    only) start from the average of the ordinary word rows. A copy, nothing trained: TRL 1.19 can't
+    train the output layer (it reads lm_head.weight directly). Deterministic, so merging redoes it."""
+    import torch
+    emb, head = model.get_input_embeddings().weight, model.get_output_embeddings().weight
+    eot, eod = tokenizer.convert_tokens_to_ids("<|eot_id|>"), tokenizer.convert_tokens_to_ids("<|end_of_text|>")
+    words = min(eot, eod, *(tokenizer.convert_tokens_to_ids(t) for t in CHAT_TOKENS))  # special ids come last
+    with torch.no_grad():
+        for w in (emb, head):
+            w[eot] = w[eod]
+        for t in CHAT_TOKENS[:2]:
+            emb[tokenizer.convert_tokens_to_ids(t)] = emb[:words].float().mean(0).to(emb.dtype)
+
+
 def make_ckpt_skip_callback(k: int):
     """Partial gradient checkpointing: turn it off on the first k decoder layers. In transformers
     5.17 each LlamaDecoderLayer recomputes only if its own `gradient_checkpointing` flag is set, and
@@ -147,6 +170,7 @@ def sft_config(args):
         gradient_accumulation_steps=getattr(args, "grad_accum", 16),
         train_sampling_strategy="group_by_length" if grouped else "random",
         use_liger_kernel=getattr(args, "liger", False),
+        use_cpu=not torch.cuda.is_available(),  # CPU smoke runs only (the loader machine); no effect on GPUs
         # DDP only (ignored on 1 GPU): transformers auto-disables this just for a plain PreTrainedModel;
         # ours is a PeftModel, so it would default to True, which clashes with gradient checkpointing.
         ddp_find_unused_parameters=False,
@@ -189,9 +213,18 @@ def main():
           f"adapters={'bf16' if args.bf16_adapters or not args.bf16_base else 'fp32'} "
           f"liger={'on' if config.use_liger_kernel else 'off'} "
           f"attn={config.model_init_kwargs.get('attn_implementation', 'sdpa')}")
+    tokenizer = None  # None: TRL loads --model's own tokenizer (Instruct already has the layout)
+    if args.chat_template_from:  # a base model: borrow Instruct's layout (the marker rows: below)
+        from transformers import AutoTokenizer
+        tokenizer = AutoTokenizer.from_pretrained(args.model)
+        tokenizer.chat_template = AutoTokenizer.from_pretrained(args.chat_template_from).chat_template
+        print(f"chat layout from {args.chat_template_from}")
     callbacks = [make_ckpt_skip_callback(args.ckpt_skip_layers)] if args.ckpt_skip_layers else []
     trainer = SFTTrainer(model=args.model, args=config, train_dataset=train_ds, eval_dataset=val_ds,
-                         quantization_config=quant, peft_config=lora, callbacks=callbacks)
+                         quantization_config=quant, peft_config=lora, callbacks=callbacks,
+                         processing_class=tokenizer)  # saved next to the adapter, layout included
+    if args.chat_template_from:
+        init_chat_rows(trainer.model.get_base_model(), tokenizer)
     if args.init_adapter:  # e.g. the retraining pipeline's mini fine-tune from the champion
         load_init_adapter(trainer.model, args.init_adapter)
         print(f"init adapter={args.init_adapter}")

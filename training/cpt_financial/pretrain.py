@@ -221,6 +221,8 @@ def main():
         if trainer.is_fsdp_enabled:
             trainer.accelerator.state.fsdp_plugin.set_state_dict_type("FULL_STATE_DICT")
         trainer.save_model(str(out / "model"))
+        if trainer.is_world_process_zero():  # the tokenizer too: merge, the fine-tune and vLLM load it from here
+            AutoTokenizer.from_pretrained(args.model).save_pretrained(str(out / "model"))
     if not trainer.is_world_process_zero():
         return  # on 2+ GPUs, only the first writes the summary and saves the add-on
     # The trainer's own clock (training only): an outside timer once included 145 s of unexplained
