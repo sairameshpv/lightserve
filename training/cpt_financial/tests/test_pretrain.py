@@ -87,3 +87,43 @@ def test_check_pages_come_only_from_the_held_out_files(tmp_path):
     assert len(pages) == 5 and all(pages[i]["input_ids"].min() >= 500_000 for i in range(5))
     again = check_pages(str(tmp_path), num_pages=5)                                  # fixed: seed 1
     assert all((pages[i]["input_ids"] == again[i]["input_ids"]).all() for i in range(5))
+
+
+def test_batch_plan_turns_tokens_per_update_into_per_gpu_numbers():
+    from training.cpt_financial.pretrain import batch_plan
+    # ~1M tokens = 244 pages of 4,096; on 8 GPUs x 4 pages at a time that's 7.6 rounds -> 8 rounds = 256 pages
+    assert batch_plan(1_000_000, 4096, gpus=8, per_gpu=4) == (256, 8)
+    assert batch_plan(65_536, 4096, gpus=1, per_gpu=2) == (16, 8)    # the October LoRA setting
+    assert batch_plan(65_536, 4096, gpus=2, per_gpu=2) == (16, 4)
+
+
+def test_domain_only_stop_rule_ignores_a_rising_general_score():
+    pytest.importorskip("transformers")
+    from training.cpt_financial.pretrain import make_stop_on_rise_callback
+    rule = make_stop_on_rise_callback(sets=("domain",))                                   # the --full setting
+    assert _checks(rule, [1.5, 1.4, 1.3, 1.2], [1.9, 1.95, 2.0, 2.1]) is None             # forgetting a little: go on
+    assert _checks(make_stop_on_rise_callback(sets=("domain",)), [1.3, 1.31, 1.32, 1.33], [1.9] * 4) == 4
+
+
+def test_restart_points_land_on_checks_so_the_best_one_can_be_kept():
+    from training.cpt_financial.pretrain import save_interval
+    assert save_interval(450, 100) == 500   # rounded up to a whole number of checks
+    assert save_interval(500, 100) == 500
+    assert save_interval(None, 250) == 250  # default: every check
+
+
+def test_full_mode_gets_full_training_defaults_unless_set():
+    from types import SimpleNamespace
+    from training.cpt_financial.pretrain import fill_defaults
+    full = fill_defaults(SimpleNamespace(full=True, lr=None, warmup=None))
+    assert (full.lr, full.warmup) == (2e-5, 100)          # not the add-on's 1e-4: an 8B full run diverges
+    lora = fill_defaults(SimpleNamespace(full=False, lr=None, warmup=None))
+    assert (lora.lr, lora.warmup) == (1e-4, 20)           # October's add-on runs, unchanged
+    assert fill_defaults(SimpleNamespace(full=True, lr=4e-5, warmup=50)).lr == 4e-5  # a given value wins
+
+
+def test_batch_plan_refuses_an_update_size_far_from_the_one_asked_for():
+    from training.cpt_financial.pretrain import batch_plan
+    with pytest.raises(ValueError, match="131,072 tokens"):
+        batch_plan(65_536, 4096, gpus=8, per_gpu=4)    # 16 pages asked, the smallest round is 32: double
+    assert batch_plan(1_000_000, 4096, gpus=8, per_gpu=4) == (256, 8)  # 1.05M for 1M: within 10%

@@ -36,6 +36,34 @@ def pages_read(updates: int, pages_per_update: int, total_pages: int) -> int:
     return min(updates * pages_per_update, total_pages)
 
 
+def batch_plan(tokens_per_update: int, page_len: int, gpus: int, per_gpu: int):
+    """(pages per update, rounds per update): each round every GPU reads `per_gpu` pages at once,
+    and the rounds add up before the weights change. Rounds = the nearest whole number that gets
+    closest to `tokens_per_update` (at least 1), so the update size is the same on any GPU count."""
+    one_round = gpus * per_gpu
+    rounds = max(1, round(tokens_per_update / page_len / one_round))
+    got = rounds * one_round * page_len
+    if abs(got - tokens_per_update) > 0.1 * tokens_per_update:  # more than 10% off: say so, don't train
+        raise ValueError(f"{tokens_per_update:,} tokens per update asked, {got:,} tokens possible with "
+                         f"{gpus} GPUs x {per_gpu} pages: change --tokens-per-update or --per-gpu")
+    return rounds * one_round, rounds
+
+
+def save_interval(save_every, eval_every: int) -> int:
+    """Updates between restart points: a whole number of checks (rounded up), since the trainer
+    keeps the best-scoring restart point only if one was saved at that check."""
+    return -(-(save_every or eval_every) // eval_every) * eval_every
+
+
+def fill_defaults(args):
+    """Learning rate and warm-up left unset: full training's (2e-5, 100 updates) with --full, else
+    the add-on's (1e-4, 20). LoRA's 1e-4 on all 8B weights would likely blow up."""
+    full = args.full
+    args.lr = args.lr if args.lr is not None else (2e-5 if full else 1e-4)
+    args.warmup = args.warmup if args.warmup is not None else (100 if full else 20)
+    return args
+
+
 MODEL = "meta-llama/Meta-Llama-3-8B-Instruct"
 
 
@@ -50,10 +78,14 @@ def lora_config(rank: int = 16):
 def build_model(model_name: str = MODEL, rank: int = 16):
     """The bf16 model with LoRA layers from `lora_config(rank)`, kept in bf16: PEFT would otherwise
     upcast them to fp32, and keeping them bf16 measured +17% tokens/s in the profiling report (the
-    --bf16-adapters finding)."""
+    --bf16-adapters finding). rank 0 = no add-on: every weight is trained (--full), and the weights
+    stay fp32 (FSDP computes in bf16 but keeps an fp32 master copy): a 2e-5 step on a bf16 weight
+    is mostly rounded away, as the RL round's "bf16-invisible" lr 1e-5 updates showed."""
     import torch
     from peft import get_peft_model
     from transformers import AutoModelForCausalLM
+    if rank == 0:
+        return AutoModelForCausalLM.from_pretrained(model_name, dtype=torch.float32)
     model = AutoModelForCausalLM.from_pretrained(model_name, dtype=torch.bfloat16)
     model = get_peft_model(model, lora_config(rank), autocast_adapter_dtype=False)
     trainable = [p for p in model.parameters() if p.requires_grad]
@@ -82,18 +114,31 @@ def make_stop_on_rise_callback(rises: int = 3, sets=("domain", "general")):
 
 def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
           grad_accum: int = 8, warmup: int = 20, eval_sets=None, eval_every: int = 250,
-          resume: bool = False):
+          resume: bool = False, lr: float = 1e-4, per_gpu: int = 2, full: bool = False,
+          save_every: int = None):
     """2 pages at a time x `grad_accum` steps x GPUs per update: 16 pages (~65k tokens) with 8 on
     1 GPU or 4 on 2. The fine-tune's measured speed settings: Liger kernels, and checkpointing off
     on the first `ckpt_skip` layers. `eval_sets` ({"domain": pages, "general": pages}) are scored
     every `eval_every` updates, logged as eval_domain_loss / eval_general_loss."""
     from transformers import Trainer, TrainingArguments, default_data_collator
     from training.qlora_financial.train import make_ckpt_skip_callback
+    # --full: FSDP splits weights, their changes and the optimizer's averages over the GPUs, one
+    # decoder layer per piece; it recomputes in-between values instead of keeping them (its own
+    # checkpointing, so the trainer's is off and the skip-8-layers trick can't apply), and each GPU
+    # saves only its own piece of a restart point (fast; the one-file model is saved at the end).
+    # No GPU (the CPU smoke run on the loader machine): no FSDP and no Liger (GPU-only kernels).
+    import torch
+    gpu = torch.cuda.is_available()
+    fsdp = dict(fsdp="full_shard auto_wrap", fsdp_config={
+        "transformer_layer_cls_to_wrap": ["LlamaDecoderLayer"], "activation_checkpointing": True,
+        "state_dict_type": "SHARDED_STATE_DICT",
+        "sync_module_states": True, "use_orig_params": True}) if full and gpu else {}
+    ckpt_skip = 0 if full else ckpt_skip
     config = TrainingArguments(
         output_dir=out_dir, num_train_epochs=1, max_steps=max_steps,
-        per_device_train_batch_size=2, gradient_accumulation_steps=grad_accum,
-        learning_rate=1e-4, lr_scheduler_type="cosine", warmup_steps=warmup, bf16=True,
-        gradient_checkpointing=True, use_liger_kernel=True,
+        per_device_train_batch_size=per_gpu, gradient_accumulation_steps=grad_accum,
+        learning_rate=lr, lr_scheduler_type="cosine", warmup_steps=warmup, bf16=True,
+        gradient_checkpointing=not full, use_liger_kernel=gpu, use_cpu=not gpu, **fsdp,
         # 2 GPUs only (ignored on 1): the default True clashes with gradient checkpointing on a
         # PeftModel, as found in qlora_financial/train.py.
         ddp_find_unused_parameters=False,
@@ -102,13 +147,16 @@ def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
         eval_strategy="steps" if eval_sets else "no", eval_steps=eval_every, per_device_eval_batch_size=1,
         # a restart point at every check; on 2 machines each keeps its own copy, since --resume
         # looks on its own disk (only the first machine would write one otherwise)
-        logging_steps=5, save_steps=eval_every, save_total_limit=2, save_on_each_node=True,
+        # --full restart points are ~100 GB, so they can come less often than checks (save_every)
+        logging_steps=5, save_steps=save_interval(save_every, eval_every), save_total_limit=2, save_on_each_node=True,
         # the restart point with the best 10-K score is kept too, even if later ones got worse
         metric_for_best_model="eval_domain_loss" if eval_sets else None, greater_is_better=False,
         report_to="mlflow")
     callbacks = [make_ckpt_skip_callback(ckpt_skip)] if ckpt_skip else []
     if eval_sets:
-        callbacks.append(make_stop_on_rise_callback())
+        # --full: only the 10-K score stops it. Reading only filings, the general (WikiText) score is
+        # expected to creep up a little; 3 small rises would end a 55-hour read early. Still logged.
+        callbacks.append(make_stop_on_rise_callback(sets=("domain",) if full else ("domain", "general")))
     trainer = Trainer(model=model, args=config, train_dataset=pages, eval_dataset=eval_sets,
                       data_collator=default_data_collator, callbacks=callbacks)
     trainer.train(resume_from_checkpoint=resume or None)  # True: the latest in out_dir
@@ -125,23 +173,31 @@ def main():
     ap.add_argument("--page-len", type=int, default=4096)
     ap.add_argument("--smoke", action="store_true", help="20 updates only: check memory and speed")
     ap.add_argument("--lora-rank", type=int, default=16, help="add-on size (alpha = 2 x rank)")
-    ap.add_argument("--warmup", type=int, default=20, help="updates to ramp the learning rate up")
+    ap.add_argument("--warmup", type=int, help="updates to ramp the learning rate up (default 20; --full 100)")
     ap.add_argument("--run-name", help="output folder name (default: smoke or run)")
     ap.add_argument("--resume", action="store_true", help="continue from the latest restart point")
-    args = ap.parse_args()
+    ap.add_argument("--full", action="store_true", help="train every weight (FSDP), no add-on")
+    ap.add_argument("--model", default=MODEL, help="model name or local folder")
+    ap.add_argument("--lr", type=float, help="peak learning rate (default 1e-4; --full 2e-5)")
+    ap.add_argument("--tokens-per-update", type=int, default=65_536, help="~16 pages of 4,096")
+    ap.add_argument("--per-gpu", type=int, default=2, help="pages each GPU reads at once")
+    ap.add_argument("--eval-every", type=int, default=250, help="updates between checks")
+    ap.add_argument("--save-every", type=int, help="updates between restart points (default: each check)")
+    args = fill_defaults(ap.parse_args())
     import torch
     out = Path(args.out_dir).resolve() / (args.run_name or ("smoke" if args.smoke else "run"))
     out.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("MLFLOW_TRACKING_URI", f"sqlite:///{out.parent / 'mlflow.db'}")  # as in train.py
     os.environ.setdefault("MLFLOW_EXPERIMENT_NAME", "cpt-financial-smoke" if args.smoke else "cpt-financial")
-    study = sorted(Path(args.corpus_dir).glob("train_*.bin"))
+    # general text (gen_*.bin, if written) is read alongside the filings, its share = its size
+    study = sorted(Path(args.corpus_dir).glob("train_*.bin")) + sorted(Path(args.corpus_dir).glob("gen_*.bin"))
     pages = PageDataset(study, args.page_len, args.tokens // args.page_len, seed=0)
     print(f"{len(study)} study files, {len(pages)} pages of {args.page_len} tokens")
-    # 16 pages per update on any number of GPUs: 2 at a time x grad_accum rounds x GPUs (torchrun
-    # sets WORLD_SIZE). Worked out here so a forgotten flag can't silently double the update size.
+    # The same update size on any number of GPUs (torchrun sets WORLD_SIZE), worked out here so a
+    # forgotten flag can't silently change it.
     gpus = int(os.environ.get("WORLD_SIZE", 1))
-    assert 16 % (2 * gpus) == 0, f"16 pages per update doesn't split over {gpus} GPUs"
-    grad_accum = 16 // (2 * gpus)
+    per_update, grad_accum = batch_plan(args.tokens_per_update, args.page_len, gpus, args.per_gpu)
+    print(f"{per_update} pages per update = {gpus} GPUs x {args.per_gpu} pages x {grad_accum} rounds")
     # On --resume the trainer continues from the newest restart point; note its update, so the
     # speed below counts only this session's pages (its clock covers only this session).
     from transformers.trainer_utils import get_last_checkpoint
@@ -151,23 +207,35 @@ def main():
     # Scoring doesn't change the weights, only adds time (~1-2 min per check).
     from transformers import AutoTokenizer
     from training.cpt_financial.evaluate import check_pages, wikitext_pages
-    eval_sets = {"domain": check_pages(args.corpus_dir), "general": wikitext_pages(AutoTokenizer.from_pretrained(MODEL))}
-    trainer = train(build_model(rank=args.lora_rank), pages, str(out), max_steps=20 if args.smoke else -1,
-                    grad_accum=grad_accum, warmup=args.warmup,
-                    eval_sets=eval_sets, eval_every=10 if args.smoke else 250, resume=args.resume)
+    eval_sets = {"domain": check_pages(args.corpus_dir), "general": wikitext_pages(AutoTokenizer.from_pretrained(args.model))}
+    if args.smoke:  # 20 pages per check: a smoke run tests the path, not the score (CPU: 9 min -> 1 min)
+        eval_sets = {"domain": check_pages(args.corpus_dir, 20), "general": eval_sets["general"][:20]}
+    trainer = train(build_model(args.model, rank=0 if args.full else args.lora_rank), pages, str(out),
+                    max_steps=20 if args.smoke else -1, grad_accum=grad_accum, warmup=args.warmup,
+                    eval_sets=eval_sets, eval_every=10 if args.smoke else args.eval_every, resume=args.resume,
+                    lr=args.lr, per_gpu=args.per_gpu, full=args.full,
+                    save_every=10 if args.smoke else args.save_every)
+    # Every GPU takes part: the pieces are gathered into one model folder (fp32, ~32 GB; the 16 GB
+    # bf16 copy for exams and the fine-tune is made afterwards).
+    if args.full:
+        if trainer.is_fsdp_enabled:
+            trainer.accelerator.state.fsdp_plugin.set_state_dict_type("FULL_STATE_DICT")
+        trainer.save_model(str(out / "model"))
     if not trainer.is_world_process_zero():
-        return  # on 2 GPUs, only the first writes the summary and saves the add-on
+        return  # on 2+ GPUs, only the first writes the summary and saves the add-on
     # The trainer's own clock (training only): an outside timer once included 145 s of unexplained
     # set-up. Tokens = pages actually read by all GPUs: the last update can hold fewer pages.
     secs = next(h["train_runtime"] for h in reversed(trainer.state.log_history) if "train_runtime" in h)
-    tokens = (pages_read(trainer.state.global_step, 16, len(pages)) - pages_read(start, 16, len(pages))) * args.page_len
+    tokens = (pages_read(trainer.state.global_step, per_update, len(pages))
+              - pages_read(start, per_update, len(pages))) * args.page_len
     summary = {"updates": trainer.state.global_step, "resumed_from": start, "stopped_early": 0 < trainer.state.global_step < trainer.state.max_steps,
                "tokens": tokens, "seconds": round(secs, 1),
                "tokens_per_s": round(tokens / secs), "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1),
                "losses": [h["loss"] for h in trainer.state.log_history if "loss" in h]}
     print(json.dumps({k: v for k, v in summary.items() if k != "losses"}), "last losses:", summary["losses"][-3:])
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
-    trainer.save_model(str(out / "adapter"))  # the LoRA add-on only, not a merged model
+    if not args.full:
+        trainer.save_model(str(out / "adapter"))  # the LoRA add-on only, not a merged model
 
 
 if __name__ == "__main__":

@@ -148,6 +148,42 @@ def load_eval_sentences(paths) -> set:
     return out
 
 
+OFFICIAL = {  # the official exams we will report scores on: (format, where the file comes from)
+    "finqa_test.json": ("finqa", "https://raw.githubusercontent.com/czyssrs/FinQA/main/dataset/test.json"),
+    "convfinqa_dev.json": ("finqa", "zip:training/qlora_financial/data/convfinqa_original/data.zip:data/dev.json"),
+    "tatqa_test.json": ("tatqa", "https://raw.githubusercontent.com/NExTplusplus/TAT-QA/master/"
+                                 "dataset_raw/tatqa_dataset_test_gold.json")}
+
+
+def official_report_texts(records, fmt: str):
+    """The report text of each official exam question: FinQA/ConvFinQA keep it as sentence lists
+    before and after the table, TAT-QA as paragraphs."""
+    for r in records:
+        parts = r["pre_text"] + r["post_text"] if fmt == "finqa" else [p["text"] for p in r["paragraphs"]]
+        yield "\n".join(parts)
+
+
+def load_official_sentences(cache_dir) -> set:
+    """Sentence keys of all official exams; each file is fetched once into cache_dir (a few MB)."""
+    import urllib.request, zipfile
+    from pathlib import Path
+    cache_dir, out = Path(cache_dir), set()
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    for name, (fmt, src) in OFFICIAL.items():
+        path = cache_dir / name
+        if not path.exists():  # fetched under a temporary name, renamed once complete
+            part = path.with_suffix(".part")
+            if src.startswith("zip:"):
+                _, zpath, member = src.split(":")
+                part.write_bytes(zipfile.ZipFile(Path(__file__).parents[2] / zpath).read(member))
+            else:
+                urllib.request.urlretrieve(src, part)
+            part.rename(path)
+        for text in official_report_texts(json.loads(path.read_text(encoding="utf-8")), fmt):
+            out |= sentence_keys(text)
+    return out
+
+
 MAX_LEAK_COMPANIES = 2  # an eval sentence found in more companies' filings than this is boilerplate
 
 
@@ -231,7 +267,7 @@ def iter_filings(year: int, split: str, max_docs: int = None):
 
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--years", type=int, nargs="+", default=list(range(2015, 2021)))
+    ap.add_argument("--years", type=int, nargs="+", default=list(range(2000, 2021)))  # 21 years of 10-Ks
     ap.add_argument("--out-dir", default="training/corpus_prep/data")
     ap.add_argument("--max-docs", type=int, default=None, help="stop after N filings per year/split (for trying it out)")
     ap.add_argument("--workers", type=int, default=__import__("os").cpu_count(),
@@ -250,7 +286,7 @@ def _init_worker(eval_sentences):
     _EVAL = eval_sentences
 
 
-TOKENIZER = "meta-llama/Meta-Llama-3-8B-Instruct"
+TOKENIZER = "meta-llama/Meta-Llama-3-8B"  # base model reads it (same vocabulary as Instruct, tested)
 _ENCODER = None  # each worker process's own ShardWriter, used only for its encode()
 
 
@@ -339,7 +375,10 @@ def main():
     download(args.years)
     t0 = time.perf_counter()
     print(f"download: {t0 - td:.0f} s")
-    keep, counts = pass1(args, EvalOverlap(load_eval_sentences([evals / "val.jsonl", evals / "test.jsonl"])))
+    protected = load_eval_sentences([evals / "val.jsonl", evals / "test.jsonl"])  # our own test questions
+    official = load_official_sentences(out / "official")                          # + the official exams'
+    print(f"protected sentences: {len(protected):,} own + {len(official):,} official")
+    keep, counts = pass1(args, EvalOverlap(protected | official))
     t1 = time.perf_counter()
     print("pass 1:", {s: dict(c) for s, c in counts.items()}, f"{t1 - t0:.0f} s")
     shards = []

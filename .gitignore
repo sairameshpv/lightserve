@@ -9,6 +9,11 @@ terraform/terraform.tfstate
 terraform/terraform.tfstate.backup
 terraform/terraform.tfvars
 terraform/tfplan
+terraform/h100_cpt/.terraform/
+terraform/h100_cpt/.terraform.lock.hcl
+terraform/h100_cpt/terraform.tfstate
+terraform/h100_cpt/terraform.tfstate.backup
+terraform/h100_cpt/tfplan
 
 benchmarks/profiling/traces/
 

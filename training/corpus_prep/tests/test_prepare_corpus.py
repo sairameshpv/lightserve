@@ -1,6 +1,9 @@
 import json
+import os
+from pathlib import Path
 
 import huggingface_hub
+import pytest
 
 import random
 
@@ -142,3 +145,38 @@ def test_iter_filings_joins_nonempty_sections_in_order(tmp_path, monkeypatch):
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda *a, **kw: str(path))  # no network
     docs = list(iter_filings(2019, "train", max_docs=1))
     assert docs == [{"id": "1_2019.htm", "cik": "1", "year": 2019, "text": "Item 1. Business\n\nItem 7. MD&A"}]
+
+
+@pytest.mark.skipif(not (os.environ.get("HF_TOKEN") or (Path.home() / ".cache/huggingface/token").exists()),
+                    reason="needs a Hugging Face token: the Llama-3 tokenizers are gated (CI has none)")
+def test_base_tokenizer_is_used_and_cuts_text_exactly_like_instruct():
+    # The library is read by BASE Llama-3-8B, so it must be cut by base's tokenizer. Base and Instruct
+    # share one vocabulary; this proves it on 10-K-like text (numbers, $, %, tables), so the October
+    # files cut by Instruct's tokenizer stay valid too. Downloads ~9 MB of tokenizer files (gated: HF token).
+    from transformers import AutoTokenizer
+    assert prepare_corpus.TOKENIZER == "meta-llama/Meta-Llama-3-8B"
+    base = AutoTokenizer.from_pretrained("meta-llama/Meta-Llama-3-8B")
+    instruct = AutoTokenizer.from_pretrained("meta-llama/Meta-Llama-3-8B-Instruct")
+    text = ("ITEM 7. Net revenue rose 12.4% to $1,234.5 million in fiscal 2019 (2018: $1,098.2).\n"
+            "| Segment | 2019 | 2018 |\n|---|---|---|\n| Cloud | 456 | 389 |  Café — “risk”")
+    assert base(text, add_special_tokens=False)["input_ids"] == instruct(text, add_special_tokens=False)["input_ids"]
+    assert base.convert_tokens_to_ids("<|end_of_text|>") == instruct.convert_tokens_to_ids("<|end_of_text|>") == 128001
+
+
+def test_official_test_sets_are_protected_too():
+    # The official exams (FinQA test, ConvFinQA dev, TAT-QA test) come from reports of 1999-2019, inside
+    # the 2000-2020 library: a filing that holds one of their sentences must be dropped, like our own tests.
+    finqa = [{"pre_text": ["overview .", LEAK], "post_text": ["( in millions )"], "table": [["a", "1"]]}]
+    tatqa = [{"paragraphs": [{"uid": "p1", "order": 1, "text": BOILER}], "table": {}, "questions": []}]
+    texts = list(prepare_corpus.official_report_texts(finqa, "finqa")) + \
+        list(prepare_corpus.official_report_texts(tatqa, "tatqa"))
+    assert texts == [f"overview .\n{LEAK}\n( in millions )", BOILER]
+    overlap = EvalOverlap(set().union(*(sentence_keys(t) for t in texts)))
+    overlap.note("x_2018", "X", f"Intro.\n{LEAK}")
+    overlap.note("y_2018", "Y", "Nothing shared here at all, just an ordinary long sentence about revenue.")
+    assert overlap.contaminated() == {"x_2018"}
+
+
+def test_default_years_are_2000_to_2020(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["prepare_corpus"])
+    assert prepare_corpus.parse_args().years == list(range(2000, 2021))  # 21 years, as the grant run reads
