@@ -127,3 +127,13 @@ def test_batch_plan_refuses_an_update_size_far_from_the_one_asked_for():
     with pytest.raises(ValueError, match="131,072 tokens"):
         batch_plan(65_536, 4096, gpus=8, per_gpu=4)    # 16 pages asked, the smallest round is 32: double
     assert batch_plan(1_000_000, 4096, gpus=8, per_gpu=4) == (256, 8)  # 1.05M for 1M: within 10%
+
+
+def test_a_model_without_a_chat_layout_gets_plain_completion_prompts():
+    # Base Llama-3 (and the model that read the 10-Ks, made from it) has no chat layout, so the
+    # eye-check uses "complete this text" prompts instead of chat questions.
+    from types import SimpleNamespace
+    from training.cpt_financial.evaluate import COMPLETIONS, QUESTIONS, prompts
+    assert prompts(SimpleNamespace(chat_template=None)) == ("complete", COMPLETIONS)
+    assert prompts(SimpleNamespace(chat_template="{{ layout }}")) == ("chat", QUESTIONS)
+    assert all(not p.endswith(" ") for p in COMPLETIONS)  # a trailing space makes Llama-3 tokens odd

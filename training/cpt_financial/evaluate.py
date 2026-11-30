@@ -1,7 +1,8 @@
 """Before/after measurements for continued pretraining, on text the model never trains on:
 1. financial reading: loss on fixed check-pile pages (Corpus-Prep val_*.bin);
 2. general reading (forgetting check): loss on the WikiText-2 test set;
-3. still a chat model?: answers to a few fixed questions, read by eye.
+3. still a chat model?: answers to a few fixed questions, read by eye (a model without a chat
+   layout, like base Llama-3: "complete this text" prompts instead).
 Loss = average surprise per predicted token (lower = predicts the text better); perplexity = e^loss.
 """
 
@@ -51,12 +52,29 @@ QUESTIONS = [  # 2 financial, 3 general: is it still a helpful chat model after 
 ]
 
 
+COMPLETIONS = [  # for a model with no chat layout (base Llama-3, the 10-K reader made from it): 3 financial, 2 general
+    "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\n"
+    "Net sales for fiscal 2019 increased",
+    "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+    "Operating income differs from net income because",
+    "The capital of Australia is",
+    "Three tips for a job interview:\n1.",
+]
+
+
+def prompts(tokenizer):
+    """("chat", questions) for a chat model, ("complete", text starts) for a model without a layout."""
+    return ("chat", QUESTIONS) if tokenizer.chat_template else ("complete", COMPLETIONS)
+
+
 def answers(model, tokenizer, max_new_tokens: int = 120) -> list:
     """Greedy answers (always the most likely next word), so before and after compare directly."""
+    kind, texts = prompts(tokenizer)
     out = []
-    for q in QUESTIONS:
-        ids = tokenizer.apply_chat_template([{"role": "user", "content": q}], add_generation_prompt=True,
-                                            return_tensors="pt", return_dict=True).to(model.device)
+    for q in texts:
+        ids = (tokenizer.apply_chat_template([{"role": "user", "content": q}], add_generation_prompt=True,
+                                             return_tensors="pt", return_dict=True) if kind == "chat"
+               else tokenizer(q, return_tensors="pt")).to(model.device)  # adds <|begin_of_text|>
         gen = model.generate(**ids, max_new_tokens=max_new_tokens, do_sample=False)
         out.append({"question": q, "answer": tokenizer.decode(gen[0, ids["input_ids"].shape[1]:], skip_special_tokens=True)})
     return out
