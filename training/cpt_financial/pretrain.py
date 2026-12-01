@@ -139,6 +139,9 @@ def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
         per_device_train_batch_size=per_gpu, gradient_accumulation_steps=grad_accum,
         learning_rate=lr, lr_scheduler_type="cosine", warmup_steps=warmup, bf16=True,
         gradient_checkpointing=not full, use_liger_kernel=gpu, use_cpu=not gpu, **fsdp,
+        # Liger's fused loss reads the output layer's weights without running that layer, so FSDP
+        # never gathers them: illegal memory access on the 8 H100s (Dec 1). Ordinary loss there.
+        liger_kernel_config={"fused_linear_cross_entropy": False} if full and gpu else None,
         # 2 GPUs only (ignored on 1): the default True clashes with gradient checkpointing on a
         # PeftModel, as found in qlora_financial/train.py.
         ddp_find_unused_parameters=False,

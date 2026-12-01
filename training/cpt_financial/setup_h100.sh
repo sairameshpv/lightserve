@@ -10,6 +10,8 @@ set -a; . ~/hf_token.env; set +a
 
 curl -LsSf https://astral.sh/uv/install.sh | sh         # fast pip replacement
 export PATH="$HOME/.local/bin:$PATH"
+# Python's C headers: Triton (Liger's GPU code) compiles a small helper on first use and needs them.
+sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3.12-dev
 uv venv --python 3.12 ~/venv
 # PyTorch built for CUDA 12.8 runs on the machine's newer CUDA 13 driver (drivers are backward compatible).
 uv pip install --python ~/venv/bin/python torch --index-url https://download.pytorch.org/whl/cu128
