@@ -9,18 +9,23 @@ import numpy as np
 
 
 class PageDataset:
-    """`num_pages` windows of `page_len` tokens, from random places across `paths` (a file's chance
-    is proportional to its size), fixed by `seed` so a run can be repeated. Files are memory-mapped:
-    nothing is read until a page is asked for. A page may run across the end of one report into the
-    next; the end-of-document token between them marks the boundary (the standard approach)."""
+    """`num_pages` pages of `page_len` tokens: every file cut into back-to-back pages, all shuffled
+    together (fixed by `seed` so a run can be repeated). Reading as many pages as there are reads
+    each exactly once (random spots would leave ~37% unread); more starts another shuffled pass.
+    Each file's share is its size. Files are memory-mapped: nothing is read until a page is asked
+    for. A page may run across the end of one report into the next; the end-of-document token
+    between them marks the boundary (the standard approach)."""
 
     def __init__(self, paths, page_len: int, num_pages: int, seed: int):
         self.files = [np.memmap(p, dtype=np.uint32, mode="r") for p in paths]
         self.page_len = page_len
-        room = np.array([len(f) - page_len + 1 for f in self.files])  # possible start positions
+        counts = np.array([len(f) // page_len for f in self.files])  # whole pages per file
+        file_of = np.repeat(np.arange(len(self.files)), counts)
+        start_of = np.concatenate([np.arange(c) * page_len for c in counts])
         rng = np.random.default_rng(seed)
-        self.which = rng.choice(len(self.files), size=num_pages, p=room / room.sum())
-        self.start = rng.integers(0, room[self.which])
+        passes = -(-num_pages // len(file_of))  # rounded up
+        order = np.concatenate([rng.permutation(len(file_of)) for _ in range(passes)])[:num_pages]
+        self.which, self.start = file_of[order], start_of[order]
 
     def __len__(self):
         return len(self.which)

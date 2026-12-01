@@ -42,6 +42,15 @@ def test_pages_only_come_from_the_files_given(tmp_path):
     assert all(edge[i]["input_ids"].tolist() == list(range(900_000, 900_016)) for i in range(3))
 
 
+def test_a_full_pass_reads_every_page_once_and_a_short_one_never_repeats(tmp_path):
+    paths = _files(tmp_path, [100, 300], base=0)          # 6 + 18 whole pages of 16 (4 + 12 tokens left over)
+    full = PageDataset(paths, 16, 24, seed=0)
+    starts = sorted(full[i]["input_ids"][0] for i in range(24))
+    assert starts == [16 * j for j in range(6)] + [1000 + 16 * j for j in range(18)]
+    short = PageDataset(paths, 16, 10, seed=0)
+    assert len({int(short[i]["input_ids"][0]) for i in range(10)}) == 10
+
+
 def test_pages_read_counts_a_partial_last_update():
     from training.cpt_financial.pretrain import pages_read
     assert pages_read(382, 16, 6103) == 6103   # the real run: 381 full updates + one of 7 pages
