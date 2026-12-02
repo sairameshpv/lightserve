@@ -85,22 +85,23 @@ def tatqa_em_f1(answer: str, gold_question: dict):
     return metric._details[-1]["em"], metric._details[-1]["f1"]
 
 
-def rescore(rows: list, tatqa_gold: dict) -> dict:
-    """Per exam, the papers' scores in % (without / with the calculator) for saved answers."""
+def rescore(rows: list, tatqa_gold: dict, key: str = "answer") -> dict:
+    """Per exam, the papers' scores in % (without / with the calculator) for saved answers;
+    key="vote" scores the majority-vote answer (official_eval --samples) instead."""
     from training.qlora_financial.calculator import apply_calculator
     out = {}
     for src in ("FinQA", "ConvFinQA", "TAT-QA"):
-        rs = [r for r in rows if r["source"] == src and "error" not in r]
+        rs = [r for r in rows if r["source"] == src and "error" not in r and key in r]
         if not rs:
             continue
         if src == "TAT-QA":
-            raw = [tatqa_em_f1(r["answer"], tatqa_gold[r["id"]]) for r in rs]
-            calc = [tatqa_em_f1(apply_calculator(r["answer"]), tatqa_gold[r["id"]]) for r in rs]
+            raw = [tatqa_em_f1(r[key], tatqa_gold[r["id"]]) for r in rs]
+            calc = [tatqa_em_f1(apply_calculator(r[key]), tatqa_gold[r["id"]]) for r in rs]
             out[src] = {"n": len(rs), "em": _mean(e for e, _ in raw), "f1": _mean(f for _, f in raw),
                         "em_calc": _mean(e for e, _ in calc), "f1_calc": _mean(f for _, f in calc)}
         else:
-            out[src] = {"n": len(rs), "exec": _mean(finqa_execution(r["answer"], r["gold"], False) for r in rs),
-                        "exec_calc": _mean(finqa_execution(r["answer"], r["gold"]) for r in rs)}
+            out[src] = {"n": len(rs), "exec": _mean(finqa_execution(r[key], r["gold"], False) for r in rs),
+                        "exec_calc": _mean(finqa_execution(r[key], r["gold"]) for r in rs)}
     return out
 
 
@@ -114,10 +115,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("answers", nargs="+", help="official_eval.py answers.jsonl files")
     ap.add_argument("--official-dir", default="training/corpus_prep/data/official")
+    ap.add_argument("--key", default="answer", choices=["answer", "vote"],
+                    help="vote: score the majority-vote answer (answers from official_eval --samples)")
     args = ap.parse_args()
     gold = {q["uid"]: q for d in json.load(open(Path(args.official_dir) / "tatqa_test.json")) for q in d["questions"]}
     for path in args.answers:
-        r = rescore([json.loads(l) for l in open(path)], gold)
+        r = rescore([json.loads(l) for l in open(path)], gold, args.key)
         print(Path(path).parent.parent.name, json.dumps(r))
 
 

@@ -85,6 +85,34 @@ def grade(answer: str, gold: str) -> dict:
             "fair_calc": match_variant(apply_calculator(answer), gold, "fair")}
 
 
+def vote(answers: list) -> str:
+    """Majority vote over sampled answers: each answer's key is its final number after the
+    calculator (numbers within 1% are one group, as sample_eval.majority_vote), else its words;
+    the most common key wins (ties: first seen) and its first answer is returned, so any grader
+    can score it."""
+    import math
+    from training.qlora_financial.calculator import apply_calculator
+    from training.qlora_financial.verify_finetune import _final_answer, parse_number
+    groups = []  # [key, count, first answer]
+    for a in answers:
+        x = parse_number(apply_calculator(a))
+        key = x if x is not None else _words(_final_answer(a))
+        for g in groups:
+            if g[0] == key or (x is not None and isinstance(g[0], float)
+                               and math.isclose(x, g[0], rel_tol=0.01, abs_tol=1e-6)):
+                g[1] += 1
+                break
+        else:
+            groups.append([key, 1, a])
+    return max(groups, key=lambda g: g[1])[2] if groups else ""
+
+
+def vote_grades(samples: list, gold: str) -> dict:
+    """The voted answer and its grades as vote_official / vote_fair / vote_fair_calc."""
+    v = vote(samples)
+    return {"vote": v, **{f"vote_{k}": ok for k, ok in grade(v, gold).items() if k != "numeric"}}
+
+
 BUILDERS = {"finqa_test.json": build_finqa, "convfinqa_dev.json": build_convfinqa, "tatqa_test.json": build_tatqa}
 
 
@@ -99,10 +127,12 @@ def summarize(rows: list) -> dict:
     for src in sorted({r["source"] for r in rows}):
         rs = [r for r in rows if r["source"] == src and "error" not in r]
         clean = [r for r in rs if not r.get("seen")]
+        voted = [k for k in ("vote_official", "vote_fair", "vote_fair_calc") if rs and all(k in r for r in rs)]
         out[src] = {"n": len(rs), "errors": sum(r["source"] == src and "error" in r for r in rows),
                     "numeric": sum(r["numeric"] for r in rs), "seen_in_training": len(rs) - len(clean),
                     **{k: _pct(rs, k) for k in ("official", "fair", "fair_calc")},
-                    **{f"clean_{k}": _pct(clean, k) for k in ("official", "fair", "fair_calc")}}
+                    **{f"clean_{k}": _pct(clean, k) for k in ("official", "fair", "fair_calc")},
+                    **{k: _pct(rs, k) for k in voted}}  # only with --samples
     return out
 
 
@@ -120,6 +150,9 @@ def main():
     ap.add_argument("--concurrency", type=int, default=64)
     ap.add_argument("--train-file", default="training/qlora_financial/data/train.jsonl",
                     help="fine-tuning data: official questions found in it word for word are marked seen")
+    ap.add_argument("--samples", type=int, default=0,
+                    help="also N sampled answers per question and their majority vote (vote_* scores)")
+    ap.add_argument("--temperature", type=float, default=0.7, help="for --samples (sample_eval's default)")
     args = ap.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -135,6 +168,9 @@ def main():
         for attempt in range(3):  # a failed request is retried, then recorded, never fatal
             try:
                 a = chat(args.url, q["messages"], 1, 0.0, max_tokens=512, model=args.model)[0]
+                if args.samples:
+                    s = chat(args.url, q["messages"], args.samples, args.temperature, max_tokens=512, model=args.model)
+                    row = {**row, "samples": s, **vote_grades(s, q["gold"])}
                 return {**row, "answer": a, **grade(a, q["gold"])}
             except Exception as e:  # HTTP error, timeout, dropped connection
                 err = f"{type(e).__name__}: {e}"

@@ -61,3 +61,24 @@ def test_grade_uses_the_v4_formula_with_the_calculator():
     v4 = "Values:\n- sales, 2014 = 8.5\n- sales, 2013 = 52.3\nFormula: (8.5 - 52.3) / 52.3\nAnswer: -0.9"
     g = grade(v4, "-0.83748")
     assert g == {"numeric": True, "official": False, "fair": False, "fair_calc": True}  # the formula is right
+
+
+def test_vote_picks_the_most_common_result_after_the_calculator():
+    from training.qlora_financial.official_eval import vote
+    slip = "Step 1: subtract 120 and 100.\nAnswer: 21"   # arithmetic slip: the calculator makes it 20
+    right = "Step 1: subtract 120 and 100.\nAnswer: 20"
+    wrong = "Step 1: add 120 and 100.\nAnswer: 220"
+    assert vote([wrong, slip, right, wrong, right]) == slip      # 3 votes for 20 (first seen wins) vs 2
+    assert vote(["the modified method", "The modified method.", "the full method"]) == "the modified method"
+    assert vote(["no number", wrong, "No number."]) == "no number"  # every answer is one vote, number or text
+
+
+def test_summary_adds_voted_scores_only_when_answers_were_sampled():
+    from training.qlora_financial.official_eval import summarize, vote_grades
+    samples = ["Step 1: subtract 120 and 100.\nAnswer: 21", "Step 1: add 120 and 100.\nAnswer: 220",
+               "Step 1: subtract 120 and 100.\nAnswer: 20"]
+    g = vote_grades(samples, "20")
+    assert g["vote_fair_calc"] and not g["vote_fair"]       # the voted answer is the slip: right only via calculator
+    base = {"source": "FinQA", "numeric": True, "seen": False, "official": True, "fair": True, "fair_calc": True}
+    assert summarize([{**base, **g}])["FinQA"]["vote_fair_calc"] == 100.0
+    assert "vote_fair_calc" not in summarize([base])["FinQA"]

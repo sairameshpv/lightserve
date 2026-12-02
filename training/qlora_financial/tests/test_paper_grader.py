@@ -32,3 +32,10 @@ def test_tatqa_official_scorer_gives_partial_credit_for_text():
     assert em == 1.0 and f1 == 1.0                 # articles and case don't count (DROP-style)
     em, f1 = tatqa_em_f1("2019, 2018", {"answer": ["2018", "2019"], "answer_type": "multi-span", "scale": ""})
     assert em == 1.0                               # order of spans doesn't count
+
+
+def test_rescore_can_score_the_voted_answer_instead():
+    from training.qlora_financial.paper_grader import rescore
+    rows = [{"source": "FinQA", "gold": "20", "answer": "Answer: 220", "vote": "Answer: 20"}]
+    assert rescore(rows, {})["FinQA"]["exec"] == 0.0
+    assert rescore(rows, {}, key="vote")["FinQA"]["exec"] == 100.0
