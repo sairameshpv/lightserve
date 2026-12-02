@@ -84,6 +84,25 @@ Do 1-6 first; 7-9 can be built during the window if time runs short.
 | 2-4 | real GRPO and DPO runs, 2-3 seeds, overnight; one LoRA GRPO control run | ~40-50 h |
 | 4 | final exam (official tests + 1,404 questions + RAG demo) for every model, copy results to the Mac, delete the machine before Dec 5 00:00 UK, README write-up | ~3-5 h |
 
+# A4. Roadmap: toward expert-level finance QA (if GPU time were plentiful)
+
+Where we are: ~82% on the official exams (fair checker + calculator); human experts ~89-91;
+best published systems ~76-85 (other graders). The levers, in order (from the Dec 2 discussion;
+the first two are being tried in the H100 window):
+
+| # | Step | Why | Rough cost |
+|---|---|---|---|
+| 1 | v4 answer format: values with their table row/column → one formula → calculator | the top systems (TAT-LLM, program-of-thought) let a program do the arithmetic; wrong-number picks become visible | data change + fine-tunes, ~25 GPU-h |
+| 2 | A 70B model (Llama-3.3-70B) | size helps steadily (TAT-LLM 7B → 70B: +5 exact match on TAT-QA) | ~5-15 GPU-h per add-on fine-tune |
+| 3 | Verified worked solutions from a strong reasoning model (8-16 per question, keep only the ones whose calculator answer is right) | Fin-R1's recipe: richer, correct reasoning than our short programs | ~50-200 GPU-h of generation |
+| 4 | Synthetic table questions from SEC XBRL data, with exactly computed answers | the 10-K library has no tables; XBRL has the numbers for thousands of companies → millions of examples | data pipeline (days), then fine-tunes |
+| 5 | RL (GRPO) at scale with the calculator-checked reward, several seeds, harder questions over time | the other half of Fin-R1's recipe | ~100+ GPU-h |
+| 6 | A trained checker ("verifier") that picks the best of many sampled answers | plain voting gave only +0.5; a verifier usually more | a verifier fine-tune + 16× answers per question |
+| 7 | Distil the big system back into the 8B (teacher → student) | cheap to serve, runs on lightserve | a fine-tune on the teacher's verified answers |
+| 8 | Measure throughout: the papers' graders, an AI judge, a hand audit of wrong gold answers, contamination checks, several seeds | gains must be real | small |
+
+Expected: big system ~88-92% fair, distilled 8B ~85-88%; not 99% (gold-answer errors; experts ~90).
+
 # B. Backlog from earlier projects (not in the H100 plan unless chosen)
 
 ## B1. Housekeeping
