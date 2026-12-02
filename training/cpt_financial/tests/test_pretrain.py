@@ -146,3 +146,10 @@ def test_a_model_without_a_chat_layout_gets_plain_completion_prompts():
     assert prompts(SimpleNamespace(chat_template=None)) == ("complete", COMPLETIONS)
     assert prompts(SimpleNamespace(chat_template="{{ layout }}")) == ("chat", QUESTIONS)
     assert all(not p.endswith(" ") for p in COMPLETIONS)  # a trailing space makes Llama-3 tokens odd
+
+
+def test_steady_step_time_skips_the_warm_up_updates_and_takes_the_median():
+    from training.cpt_financial.pretrain import steady_step_seconds
+    ends = [0, 30, 45, 47, 49, 51.5, 53, 55]          # update end times: 2 slow first updates, then ~2 s
+    assert steady_step_seconds(ends, skip=3) == 2.0   # gaps from the 3rd update on: 2, 2, 2.5, 1.5, 2
+    assert steady_step_seconds([0, 5], skip=3) is None  # too short to say

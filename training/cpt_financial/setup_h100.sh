@@ -16,7 +16,9 @@ uv venv --python 3.12 ~/venv
 # PyTorch built for CUDA 12.8 runs on the machine's newer CUDA 13 driver (drivers are backward compatible).
 uv pip install --python ~/venv/bin/python torch --index-url https://download.pytorch.org/whl/cu128
 uv pip install --python ~/venv/bin/python transformers accelerate datasets peft trl liger-kernel \
-  mlflow numpy huggingface_hub hf_transfer pytest
+  mlflow numpy huggingface_hub hf_transfer pytest "kernels==0.18.2"  # FlashAttention-2 for train.py --flash-attn (transformers wants <0.19)
+# The exams' server, in its own environment (it brings its own PyTorch).
+uv venv --python 3.12 ~/vllm-venv && uv pip install --python ~/vllm-venv/bin/python vllm
 
 # The base model, ~16 GB (8 bf16 weight files), into ~/models.
 HF_HUB_ENABLE_HF_TRANSFER=1 ~/venv/bin/hf download meta-llama/Meta-Llama-3-8B \

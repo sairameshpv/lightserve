@@ -41,6 +41,26 @@ def test_without_the_new_options_nothing_changes(monkeypatch):
     assert args.init_adapter is None and args.max_steps == -1
 
 
+def test_seed_sets_the_trainers_seed_and_defaults_to_42(monkeypatch):
+    from training.qlora_financial.train import sft_config
+    for argv, seed in ((["train", "--smoke"], 42), (["train", "--smoke", "--seed", "7"], 7)):
+        monkeypatch.setattr("sys.argv", argv)
+        config = sft_config(parse_args())
+        assert config.seed == seed and config.data_seed in (None, seed)  # None: data order follows seed
+
+
+def test_full_mode_trains_all_weights_in_fp32_at_a_lower_rate_and_keeps_16_per_update(monkeypatch):
+    import torch
+    from training.qlora_financial.train import sft_config
+    monkeypatch.setattr("sys.argv", ["train", "--full"])
+    full = sft_config(parse_args())
+    assert full.learning_rate == 1e-5 and full.save_strategy == "no"            # one save, at the end
+    assert full.model_init_kwargs["dtype"] == torch.float32                    # fp32 master weights, bf16 compute
+    assert full.per_device_train_batch_size * full.gradient_accumulation_steps == 16  # 1 GPU here: 1 x 16
+    monkeypatch.setattr("sys.argv", ["train"])
+    assert sft_config(parse_args()).learning_rate == 2e-4                       # the add-on recipe is unchanged
+
+
 def test_base_model_chat_rows_end_of_turn_copies_end_of_document_and_headers_get_the_average():
     from types import SimpleNamespace
     from training.qlora_financial.train import init_chat_rows

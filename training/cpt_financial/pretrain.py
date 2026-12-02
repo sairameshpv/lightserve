@@ -117,10 +117,30 @@ def make_stop_on_rise_callback(rises: int = 3, sets=("domain", "general")):
     return StopOnRise()
 
 
+def steady_step_seconds(end_times, skip: int = 3):
+    """Median seconds per update from update end times, skipping the first `skip` updates (warm-up:
+    kernel compiling, memory set-up). None if there are too few left to say."""
+    gaps = np.diff(end_times[skip - 1:]) if len(end_times) > skip else []
+    return float(np.median(gaps)) if len(gaps) >= 2 else None
+
+
+def make_step_timer():
+    """Records when each update ends (for --bench): `.ends` is the list of times."""
+    import time
+    from transformers import TrainerCallback
+
+    class StepTimer(TrainerCallback):
+        ends = []
+
+        def on_step_end(self, args, state, control, **kwargs):
+            self.ends.append(time.perf_counter())
+    return StepTimer()
+
+
 def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
           grad_accum: int = 8, warmup: int = 20, eval_sets=None, eval_every: int = 250,
           resume: bool = False, lr: float = 1e-4, per_gpu: int = 2, full: bool = False,
-          save_every: int = None):
+          save_every: int = None, bench: bool = False, act_ckpt: bool = True, compile: bool = False):
     """2 pages at a time x `grad_accum` steps x GPUs per update: 16 pages (~65k tokens) with 8 on
     1 GPU or 4 on 2. The fine-tune's measured speed settings: Liger kernels, and checkpointing off
     on the first `ckpt_skip` layers. `eval_sets` ({"domain": pages, "general": pages}) are scored
@@ -135,7 +155,7 @@ def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
     import torch
     gpu = torch.cuda.is_available()
     fsdp = dict(fsdp="full_shard auto_wrap", fsdp_config={
-        "transformer_layer_cls_to_wrap": ["LlamaDecoderLayer"], "activation_checkpointing": True,
+        "transformer_layer_cls_to_wrap": ["LlamaDecoderLayer"], "activation_checkpointing": act_ckpt,
         "state_dict_type": "SHARDED_STATE_DICT",
         "sync_module_states": True, "use_orig_params": True}) if full and gpu else {}
     ckpt_skip = 0 if full else ckpt_skip
@@ -159,8 +179,13 @@ def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
         logging_steps=5, save_steps=save_interval(save_every, eval_every), save_total_limit=2, save_on_each_node=True,
         # the restart point with the best 10-K score is kept too, even if later ones got worse
         metric_for_best_model="eval_domain_loss" if eval_sets else None, greater_is_better=False,
-        report_to="mlflow")
+        # --bench: speed only, no restart points (a 90 GB save would sit inside the timing)
+        save_strategy="no" if bench else "steps", torch_compile=compile,
+        report_to="none" if bench else "mlflow")
     callbacks = [make_ckpt_skip_callback(ckpt_skip)] if ckpt_skip else []
+    timer = make_step_timer() if bench else None
+    if timer:
+        callbacks.append(timer)
     if eval_sets:
         # --full: only the 10-K score stops it. Reading only filings, the general (WikiText) score is
         # expected to creep up a little; 3 small rises would end a 55-hour read early. Still logged.
@@ -168,6 +193,7 @@ def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
     trainer = Trainer(model=model, args=config, train_dataset=pages, eval_dataset=eval_sets,
                       data_collator=default_data_collator, callbacks=callbacks)
     trainer.train(resume_from_checkpoint=resume or None)  # True: the latest in out_dir
+    trainer.step_ends = timer.ends if timer else []
     return trainer
 
 
@@ -191,6 +217,10 @@ def main():
     ap.add_argument("--per-gpu", type=int, default=2, help="pages each GPU reads at once")
     ap.add_argument("--eval-every", type=int, default=250, help="updates between checks")
     ap.add_argument("--save-every", type=int, help="updates between restart points (default: each check)")
+    ap.add_argument("--bench", type=int, metavar="N", help="speed test: N updates, no checks/saves/model; "
+                    "prints steady seconds per update, tokens/s and peak memory (bench.json)")
+    ap.add_argument("--no-act-ckpt", action="store_true", help="--full: keep in-between values instead of recomputing")
+    ap.add_argument("--compile", action="store_true", help="torch.compile the model")
     args = fill_defaults(ap.parse_args())
     import torch
     out = Path(args.out_dir).resolve() / (args.run_name or ("smoke" if args.smoke else "run"))
@@ -211,6 +241,20 @@ def main():
     from transformers.trainer_utils import get_last_checkpoint
     last = get_last_checkpoint(str(out)) if args.resume else None
     start = int(last.rsplit("-", 1)[1]) if last else 0
+    if args.bench:
+        trainer = train(build_model(args.model, rank=0 if args.full else args.lora_rank), pages, str(out),
+                        max_steps=args.bench, grad_accum=grad_accum, warmup=args.warmup, lr=args.lr,
+                        per_gpu=args.per_gpu, full=args.full, bench=True,
+                        act_ckpt=not args.no_act_ckpt, compile=args.compile)
+        if trainer.is_world_process_zero():
+            step = steady_step_seconds(trainer.step_ends)
+            result = {"gpus": gpus, "per_gpu": args.per_gpu, "rounds": grad_accum, "act_ckpt": not args.no_act_ckpt,
+                      "compile": args.compile, "updates": trainer.state.global_step, "seconds_per_update": step,
+                      "tokens_per_s": round(per_update * args.page_len / step) if step else None,
+                      "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1) if torch.cuda.is_available() else None}
+            print("BENCH", json.dumps(result), flush=True)
+            (out / "bench.json").write_text(json.dumps(result, indent=1))
+        return
     # The same pages evaluate.py scores before/after, so the curve lines up with those numbers.
     # Scoring doesn't change the weights, only adds time (~1-2 min per check).
     from transformers import AutoTokenizer
@@ -229,6 +273,8 @@ def main():
         if trainer.is_fsdp_enabled:
             trainer.accelerator.state.fsdp_plugin.set_state_dict_type("FULL_STATE_DICT")
         trainer.save_model(str(out / "model"))
+        # the other GPUs only queue their pieces and could exit mid-hand-over (hung train.py --full, Dec 2)
+        trainer.accelerator.wait_for_everyone()
         if trainer.is_world_process_zero():  # the tokenizer too: merge, the fine-tune and vLLM load it from here
             AutoTokenizer.from_pretrained(args.model).save_pretrained(str(out / "model"))
     if not trainer.is_world_process_zero():

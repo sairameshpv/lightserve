@@ -47,6 +47,9 @@ def parse_args():
     ap.add_argument("--run-name", default="full", help="output subfolder + MLflow run name (v1 = full)")
     ap.add_argument("--init-adapter", help="start from this trained adapter (the champion's) instead of a fresh one")
     ap.add_argument("--max-steps", type=int, default=-1, help="stop after N optimizer steps (-1 = one full epoch)")
+    ap.add_argument("--seed", type=int, default=42, help="adapter start values + question order (42 = earlier runs)")
+    ap.add_argument("--full", action="store_true", help="train ALL weights (no add-on), split over the GPUs "
+                    "(FSDP, torchrun); saves one model folder (<out>/model) instead of an adapter")
     ap.add_argument("--chat-template-from", help="for a BASE --model: borrow this model's chat layout "
                     "(meta-llama/Meta-Llama-3-8B-Instruct) and set up the chat-marker rows")
     return ap.parse_args()
@@ -158,16 +161,25 @@ def sft_config(args):
     # padding-free batches + FlashAttention-2's varlen kernel need no mask at all.
     # @v2: the default (v3, one "stable ABI" build) crashed in backward on torch 2.11; v2 has a torch211 build.
     attn = {"attn_implementation": "kernels-community/flash-attn2@v2"} if flash else {}
+    # --full: every weight trains, so they're kept in fp32 (bf16 compute), at the usual full-fine-tune
+    # rate; on GPUs FSDP splits them over the GPUs and does its own checkpointing (as in pretrain.py).
+    # 16 examples per update on any number of GPUs; one save at the end (a restart point is ~90 GB).
+    import os
+    full, gpus = getattr(args, "full", False), int(os.environ.get("WORLD_SIZE", 1))
+    fsdp = dict(fsdp="full_shard auto_wrap", fsdp_config={
+        "transformer_layer_cls_to_wrap": ["LlamaDecoderLayer"], "activation_checkpointing": True}) \
+        if full and torch.cuda.is_available() else {}
     return SFTConfig(
         output_dir=str(Path(args.output_dir) / run_name),
-        model_init_kwargs={"dtype": torch.bfloat16, **attn},  # TRL's default is float32
+        model_init_kwargs={"dtype": torch.float32 if full else torch.bfloat16, **attn},  # TRL's default is float32
+        **fsdp,  # bf16 compute: TRL's default
         padding_free=flash,
         # TRL's default 1024 would cut answers off. Padding-free: TRL requires None (it can't truncate there);
         # nothing changes, since the longest example (3,197 tokens) is under 3,200 anyway.
         max_length=None if flash else args.max_length,
         num_train_epochs=1, max_steps=2 if args.smoke else getattr(args, "max_steps", -1),
         per_device_train_batch_size=getattr(args, "batch_size", 1),
-        gradient_accumulation_steps=getattr(args, "grad_accum", 16),
+        gradient_accumulation_steps=max(1, getattr(args, "grad_accum", 16) // gpus) if full else getattr(args, "grad_accum", 16),
         train_sampling_strategy="group_by_length" if grouped else "random",
         use_liger_kernel=getattr(args, "liger", False),
         use_cpu=not torch.cuda.is_available(),  # CPU smoke runs only (the loader machine); no effect on GPUs
@@ -175,12 +187,14 @@ def sft_config(args):
         # ours is a PeftModel, so it would default to True, which clashes with gradient checkpointing.
         ddp_find_unused_parameters=False,
         per_device_eval_batch_size=4,
-        gradient_checkpointing=not getattr(args, "no_grad_ckpt", False),  # on by default (TRL's default too)
-        learning_rate=2e-4, lr_scheduler_type="cosine", warmup_steps=50,
+        # on by default (TRL's default too); FSDP's own replaces it
+        gradient_checkpointing=not getattr(args, "no_grad_ckpt", False) and not fsdp,
+        learning_rate=1e-5 if full else 2e-4, lr_scheduler_type="cosine", warmup_steps=50,
         logging_steps=1 if args.smoke else 10,
         eval_strategy="steps", eval_steps=every,
-        save_strategy="steps", save_steps=every, save_total_limit=2,
+        save_strategy="no" if full else "steps", save_steps=every, save_total_limit=2,
         report_to="mlflow", run_name=run_name,
+        seed=getattr(args, "seed", 42),  # repeat runs with other seeds: is a small difference just luck?
     )
 
 
@@ -219,12 +233,17 @@ def main():
         tokenizer = AutoTokenizer.from_pretrained(args.model)
         tokenizer.chat_template = AutoTokenizer.from_pretrained(args.chat_template_from).chat_template
         print(f"chat layout from {args.chat_template_from}")
+    if args.full:  # every weight trains: no add-on, no 4-bit, no partial-checkpointing trick
+        quant, lora, args.ckpt_skip_layers, args.bf16_adapters = None, None, 0, False
     callbacks = [make_ckpt_skip_callback(args.ckpt_skip_layers)] if args.ckpt_skip_layers else []
     trainer = SFTTrainer(model=args.model, args=config, train_dataset=train_ds, eval_dataset=val_ds,
                          quantization_config=quant, peft_config=lora, callbacks=callbacks,
                          processing_class=tokenizer)  # saved next to the adapter, layout included
     if args.chat_template_from:
-        init_chat_rows(trainer.model.get_base_model(), tokenizer)
+        init_chat_rows(trainer.model if args.full else trainer.model.get_base_model(), tokenizer)
+        # both end markers stop an answer (merge.py does the same for an adapter)
+        trainer.model.generation_config.eos_token_id = [tokenizer.convert_tokens_to_ids(t)
+                                                        for t in ("<|end_of_text|>", "<|eot_id|>")]
     if args.init_adapter:  # e.g. the retraining pipeline's mini fine-tune from the champion
         load_init_adapter(trainer.model, args.init_adapter)
         print(f"init adapter={args.init_adapter}")
@@ -233,6 +252,16 @@ def main():
             if p.requires_grad:
                 p.data = p.data.to(torch.bfloat16)
     trainer.train(resume_from_checkpoint=True if args.resume else None)
+    if args.full:  # all GPUs gather the pieces into one model folder (fp32, ~30 GB; merge.py makes bf16)
+        if trainer.is_fsdp_enabled:
+            trainer.accelerator.state.fsdp_plugin.set_state_dict_type("FULL_STATE_DICT")
+        trainer.save_model(str(Path(config.output_dir) / "model"))  # + tokenizer with the chat layout
+        # The other GPUs only queue their pieces for the first one and would exit before the hand-over
+        # finishes: it then waits forever (seen Dec 2, stuck on the 2nd weight). Wait for everyone.
+        trainer.accelerator.wait_for_everyone()
+        print(f"Saved model to {Path(config.output_dir) / 'model'}")
+        print(f"Peak GPU memory: {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB")
+        return
     adapter_dir = Path(config.output_dir) / "adapter"
     trainer.save_model(str(adapter_dir))  # LoRA adapter only, not a merged model
     print(f"Saved adapter to {adapter_dir}")
