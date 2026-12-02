@@ -29,7 +29,8 @@ def gold_numbers(calc: str) -> set:
 
 
 def _used_numbers(answer: str) -> set:
-    steps = " ".join(re.findall(r"Step \d+: (.*)", answer))
+    """Numbers the working uses: v3 Step lines, or a v4 Formula line."""
+    steps = " ".join(re.findall(r"(?:Step \d+|Formula): (.*)", answer))
     return _values(re.sub(r"the result of step \d+", " ", steps))
 
 
@@ -54,7 +55,7 @@ def classify(answer: str, gold: str, gold_nums: set) -> str:
         k = math.log10(abs(value / g))
         if round(k) != 0 and abs(k - round(k)) < 0.01:
             return "units or scale"
-    if not re.search(r"Step \d+:", answer):
+    if not re.search(r"Step \d+:|Formula:", answer):
         return "no working shown"
     used = _used_numbers(answer)
     if all(any(math.isclose(n, u, rel_tol=1e-6) for u in used) for n in gold_nums):

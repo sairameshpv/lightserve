@@ -34,7 +34,8 @@ def test_eval_formula():
 
 def test_eval_formula_refuses_non_arithmetic():
     assert eval_formula("__import__('os').system('ls')") is None  # never runs code
-    assert eval_formula("2 ** 10") is None  # power isn't in TAT-QA formulas
+    assert eval_formula("2 ** 10") == 1024.0  # allowed since v4 (FinQA's exp(): compound growth)
+    assert eval_formula("10 ** 400") is None  # too big: overflows (floats), refused instead of hanging
     assert eval_formula("revenue - cost") is None
     assert eval_formula("1/0") is None
     assert eval_formula("") is None
@@ -57,3 +58,16 @@ def test_apply_calculator_leaves_alone():
                  "Step 1: count the matching items: 2019; 2018.\nAnswer: 2",
                  "Step 1: divide 151 and 211.\nStep 2: add the result of step 1 and"):  # cut off, no Answer
         assert apply_calculator(text) == text
+
+
+def test_v4_formula_line_is_what_the_calculator_computes():
+    v4 = "Values:\n- net sales, 2019 = 5829\n- net sales, 2018 = 5735\nFormula: (5829 - 5735) / 5735\nAnswer: 0.0164"
+    assert apply_calculator(v4).endswith("Answer: 0.01639")
+    pct = "Values:\n- a = 3,073\n- b = 2,656\nFormula: (3073 - 2656) / 2656 * 100\nAnswer: 15.7 percent"
+    assert apply_calculator(pct).endswith("Answer: 15.70030 percent")   # already x 100: not again
+    assert close(eval_formula("1.05 ** 2"), 1.1025)
+
+
+def test_a_percent_formula_that_already_multiplies_by_100_is_not_multiplied_again():
+    tat = "Step 1: compute ((3,073-2,656)/2,656) * 100.\nAnswer: 15.7 percent"
+    assert apply_calculator(tat).endswith("Answer: 15.70030 percent")    # was 1570.03012

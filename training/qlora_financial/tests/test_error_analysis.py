@@ -20,3 +20,11 @@ def test_each_kind_of_wrong_answer():
     assert classify("36.2", "35.8", gold_numbers("subtract(60.94, 25.14)")) == "no working shown"
     # nothing to calculate: the gold answer is a lookup or a text span
     assert classify("the modified method", "the retrospective method", set()) == "not a calculation"
+
+
+def test_v4_answers_are_sorted_from_their_formula():
+    prog = "subtract(5829, 5735), divide(#0, 5735)"
+    wrong = "Values:\n- a, 2019 = 5829\n- a, 2017 = 5100\nFormula: (5829 - 5100) / 5100\nAnswer: 0.1429"
+    assert classify(wrong, "0.01639", gold_numbers(prog)) == "wrong numbers"
+    method = "Values:\n- a, 2019 = 5,829\n- a, 2018 = 5,735\nFormula: 5829 - 5735\nAnswer: 94"
+    assert classify(method, "0.01639", gold_numbers(prog)) == "right numbers, wrong method"

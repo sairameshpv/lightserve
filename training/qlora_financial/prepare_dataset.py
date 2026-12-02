@@ -134,6 +134,80 @@ def _program_to_steps(program: str, results: list = None) -> list:
     return steps
 
 
+_FORMULA_OPS = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/", "exp": "**"}
+
+
+def program_to_formula(program: str):
+    """v4: a FinQA / ConvFinQA program as ONE arithmetic formula, for the calculator to compute:
+    'subtract(5829, 5735), divide(#0, 5735)' -> '(5829 - 5735) / 5735'. Constants written out,
+    '6.625%' -> '(6.625 / 100)'. None for anything else (table_average etc. need a whole row,
+    greater() is a yes/no comparison, a bare number is a lookup): those keep the old format."""
+    calls = _OP_RE.findall(program or "")
+    exprs = []
+    for i, (op, args_str) in enumerate(calls):
+        if op not in _FORMULA_OPS:
+            return None
+        parts = []
+        for a in (x.strip() for x in args_str.split(",")):
+            ref, const = re.fullmatch(r"#(\d+)", a), _CONST_RE.match(a)
+            if ref:
+                if int(ref[1]) >= i:
+                    return None
+                parts.append(f"({exprs[int(ref[1])]})")
+            elif const:
+                parts.append(f"(-{const[1][1:]})" if const[1].startswith("m") else const[1])
+            elif re.fullmatch(r"-?\d+(\.\d+)?%", a):
+                parts.append(f"({a[:-1]} / 100)")
+            elif re.fullmatch(r"-?\d+(\.\d+)?", a):
+                parts.append(a)
+            else:
+                return None
+        if len(parts) != 2:
+            return None
+        exprs.append(f" {_FORMULA_OPS[op]} ".join(parts))
+    return exprs[-1] if exprs else None
+
+
+_NUM_WRITTEN = re.compile(r"\d[\d,]*\.?\d*%?")
+
+
+def _close(value: float, answer: float, loose: bool) -> bool:
+    """The formula gives the dataset's answer, allowing for its rounding (FinQA: 5 decimals;
+    TAT-QA, `loose`: 2)."""
+    return (abs(round(value, 5) - answer) <= 1.01e-5 or abs(value - answer) <= 1e-3 * abs(answer)
+            or (loose and abs(value - answer) <= 0.0051))
+
+
+def v4_target(calc: str, answer: str, table, text: str = "", derivation: bool = False, rows=None):
+    """v4 answer: 'Values:' lines (where each number comes from, locate.values_lines), one
+    'Formula:' and the dataset's 'Answer:'. `calc` is a FinQA/ConvFinQA program or, with
+    `derivation`, a TAT-QA formula (a percentage answer gets '* 100' written in). None when there
+    is no plain formula or it doesn't give the answer: the caller keeps the v3 answer."""
+    from training.qlora_financial.calculator import eval_formula
+    from training.qlora_financial.locate import values_lines
+    answer = str(answer)  # some datasets give the answer as a number
+    target = re.search(r"-?\d[\d,]*\.?\d*", answer)
+    if not target:
+        return None
+    a = float(target[0].replace(",", ""))
+    if derivation:
+        formula = re.sub(r"[,$]", "", calc).strip()
+        numbers = [n for n in _NUM_WRITTEN.findall(re.sub(r"[*/]\s*100\b", " ", calc))]
+    else:
+        formula = program_to_formula(calc)
+        numbers = [x.strip() for _, args in _OP_RE.findall(calc or "") for x in args.split(",")
+                   if re.fullmatch(r"-?\d+(\.\d+)?%?", x.strip())]
+    value = eval_formula(formula) if formula else None
+    if value is None:
+        return None
+    if derivation and not _close(value, a, True) and _close(value * 100, a, True):
+        formula, value = f"({formula}) * 100", value * 100
+    if not _close(value, a, derivation):
+        return None
+    lines = values_lines(list(dict.fromkeys(numbers)), table, text, rows)
+    return "Values:\n" + "\n".join(lines) + f"\nFormula: {formula}\nAnswer: {answer}"
+
+
 def _format_answer_with_steps(steps, final_answer) -> str:
     if not steps:
         return str(final_answer)
@@ -173,17 +247,23 @@ def load_convfinqa_programs(path: str) -> dict:
     for turn in json.load(open(path)):
         a = turn["annotation"]
         programs.setdefault(tuple(_norm(q) for q in a["cur_dial"]), []).append(
-            (_norm(" ".join(turn["pre_text"]))[:200], a["cur_program"]))
+            (_norm(" ".join(turn["pre_text"]))[:200], a["cur_program"],  # + table and text, for v4
+             turn["table"], " ".join(turn["pre_text"] + turn["post_text"])))
     return programs
 
 
-def _convfinqa_program(user: str, programs: dict):
-    """This turn's program, matched by its questions (and the document text
-    if several conversations ask the same questions); None if no match or
-    the candidates disagree. Measured: 11,080 of 11,082 rows match."""
+def _convfinqa_match(user: str, programs: dict):
+    """This turn in the original file, (pre, program, table, text), matched by its questions (and
+    the document text if several conversations ask the same questions); None if no match or the
+    candidates disagree. Measured: 11,080 of 11,082 rows match."""
     cands = programs.get(tuple(_norm(q) for q in re.findall(r"^Question: (.*)$", user, flags=re.M)), [])
-    cands = [p for pre, p in cands if pre in _norm(user)] or [p for _, p in cands]
-    return cands[0] if cands and len(set(cands)) == 1 else None
+    cands = [c for c in cands if c[0] in _norm(user)] or cands
+    return cands[0] if cands and len({c[1] for c in cands}) == 1 else None
+
+
+def _convfinqa_program(user: str, programs: dict):
+    m = _convfinqa_match(user, programs)
+    return m[1] if m else None
 
 
 def load_convfinqa(programs: dict = None) -> list:
@@ -201,9 +281,12 @@ def load_convfinqa(programs: dict = None) -> list:
         doc = row["input"].split("\nQuestion:")[0]
         # Output stays a bare number, as-is -- see module docstring -- unless
         # `programs` is given: then calculation turns get FinQA-style steps.
-        steps = _program_to_steps(_convfinqa_program(user, programs)) if programs else None
+        m = _convfinqa_match(user, programs) if programs else None
+        steps = _program_to_steps(m[1]) if m else None
         out.append(_make_example(user, _format_answer_with_steps(steps, row["output"]), "ConvFinQA",
                                  f"ConvFinQA:{_text_key(doc)}"))
+        if m:  # for --format extract: program, answer, table, text, derivation?, known rows
+            out[-1]["v4"] = (m[1], row["output"], m[2], m[3], False, None)
     return out
 
 
@@ -226,7 +309,7 @@ def _finqa_text_field(value) -> str:
     return value
 
 
-def load_finqa() -> list:
+def load_finqa(finqa_json: str = None) -> list:
     from datasets import load_dataset
     # dreamerdeo/finqa uses a legacy loading script the current
     # `datasets` library refuses to run at all (confirmed: raises
@@ -240,6 +323,9 @@ def load_finqa() -> list:
     )
     fallback_count = 0
     out = []
+    # v4 (--finqa-json, the original FinQA train.json): the table as rows of cells and the gold
+    # supporting rows, by id; the prompt keeps this mirror's own rendering
+    original = {d["id"]: d for d in json.load(open(finqa_json))} if finqa_json else {}
     for row in ds:
         pre = _finqa_text_field(row["pre_text"])
         post = _finqa_text_field(row["post_text"])
@@ -258,10 +344,19 @@ def load_finqa() -> list:
         # id is "<page>-<question number>", e.g. "ABMD/2015/page_53.pdf-2".
         out.append(_make_example(user, target, "FinQA",
                                  f"FinQA:{row['id'].rsplit('-', 1)[0]}"))
+        if (o := original.get(row["id"])) and row.get("program"):
+            rows = {int(k.split("_")[1]) for k in o["qa"].get("gold_inds", {}) if k.startswith("table_")}
+            out[-1]["v4"] = (row["program"], str(answer), o["table"], f"{pre} {post}", False, rows or None)
     if fallback_count:
         print(f"FinQA: {fallback_count}/{len(out)} rows fell back to plain "
               f"question->answer (program not present or unparseable)")
     return out
+
+
+def _clean_number(a) -> str:
+    """'3.78', not '3.7800000000000002': the TAT-QA copy downloaded in December stores some answers
+    with float noise that October's didn't (October's data is reproduced exactly with this)."""
+    return str(round(a, 10)) if isinstance(a, float) and len(str(a)) > 12 else str(a)
 
 
 def load_tatqa() -> list:
@@ -284,14 +379,20 @@ def load_tatqa() -> list:
             )
             answer = q["answer"]
             if isinstance(answer, list):
-                answer = ", ".join(str(a) for a in answer)
+                answer = ", ".join(_clean_number(a) for a in answer)
+            else:
+                answer = _clean_number(answer)
             derivation = q.get("derivation")
             scale = q.get("scale")
             target = answer if not scale or scale == "None" else f"{answer} {scale}"
             step = _tatqa_step(q.get("answer_type"), (derivation or "").strip())
+            answer_text = target
             if step:
                 target = f"{step}\nAnswer: {target}"
             out.append(_make_example(user, target, "TAT-QA", f"TAT-QA:{context_idx}"))
+            if q.get("answer_type") == "arithmetic" and (derivation or "").strip():
+                out[-1]["v4"] = (derivation.strip(), answer_text,
+                                 context_row["table"].get("table", context_row["table"]), rel_text, True, None)
     return out
 
 
@@ -450,13 +551,17 @@ def main():
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--convfinqa-steps", metavar="TRAIN_TURN_JSON",
                     help="original ConvFinQA train_turn.json: give calculation turns Step lines (default: bare numbers)")
+    ap.add_argument("--format", choices=["v3", "extract"], default="v3",
+                    help="extract (v4): calculation answers as Values (with their table row/column) -> "
+                         "Formula -> Answer; same questions and split as v3")
+    ap.add_argument("--finqa-json", help="original FinQA train.json (github.com/czyssrs/FinQA), for --format extract")
     args = ap.parse_args()
     programs = load_convfinqa_programs(args.convfinqa_steps) if args.convfinqa_steps else None
 
     loaders = {
         "financial-qa-10K": load_financial_qa_10k,
         "ConvFinQA": lambda: load_convfinqa(programs),
-        "FinQA": load_finqa,
+        "FinQA": lambda: load_finqa(args.finqa_json if args.format == "extract" else None),
         "TAT-QA": load_tatqa,
     }
     all_examples = []
@@ -472,6 +577,18 @@ def main():
 
     train, val, test = split(all_examples, seed=args.seed)
     print(f"Split: train={len(train)} val={len(val)} test={len(test)}")
+    v4 = Counter()
+    for ex in all_examples:  # after the split, so the split can't depend on the answer format
+        info = ex.pop("v4", None)
+        if args.format == "extract" and info:
+            calc, answer, table, text, derivation, rows = info
+            new = v4_target(calc, answer, table, text, derivation, rows)
+            v4[ex["source"], "v4" if new else "kept v3"] += 1
+            if new:
+                ex["messages"][2]["content"] = new
+                v4[ex["source"], "every value located"] += all(" = " in l for l in new.split("\n") if l.startswith("- "))
+    if v4:
+        print("v4 answers:", dict(sorted(v4.items())))
 
     audit_lengths(all_examples, args.tokenizer, args.max_seq_len)
 

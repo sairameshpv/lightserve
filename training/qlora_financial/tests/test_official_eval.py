@@ -55,3 +55,9 @@ def test_summary_survives_failed_requests_and_an_all_seen_set():
             {"source": "TAT-QA", "error": "HTTP 500"}]                       # a request that failed 3 times
     r = summarize(rows)["TAT-QA"]
     assert (r["n"], r["errors"], r["official"], r["clean_official"]) == (1, 1, 100.0, None)
+
+
+def test_grade_uses_the_v4_formula_with_the_calculator():
+    v4 = "Values:\n- sales, 2014 = 8.5\n- sales, 2013 = 52.3\nFormula: (8.5 - 52.3) / 52.3\nAnswer: -0.9"
+    g = grade(v4, "-0.83748")
+    assert g == {"numeric": True, "official": False, "fair": False, "fair_calc": True}  # the formula is right

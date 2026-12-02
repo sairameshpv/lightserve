@@ -14,7 +14,8 @@ _FINQA_OPS = {"add": operator.add, "subtract": operator.sub, "multiply": operato
 _FINQA_STEP_RE = re.compile(r"(add|subtract|multiply|divide|raise to the power of) (.+?) and (.+?)\.?$")
 
 
-_BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+_BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+           ast.Pow: operator.pow}  # numbers are floats, so a huge power overflows (caught) instead of hanging
 
 
 def _walk(node) -> float:
@@ -54,8 +55,13 @@ def calculate(answer: str):
     """(value, TAT-QA formula or None) from the answer's own steps, or None
     if there are no calculable steps or no 'Answer:' line (e.g. cut off at
     max_tokens)."""
+    if "Answer:" not in answer:
+        return None
+    if f := re.search(r"^Formula: (.+)$", answer, flags=re.M):  # v4: one formula, nothing else to redo
+        value = eval_formula(f[1].strip())
+        return None if value is None else (value, f[1].strip())
     steps = [s.strip() for s in re.findall(r"Step \d+: (.*)", answer)]
-    if not steps or "Answer:" not in answer:
+    if not steps:
         return None
     formula = steps[0][len("compute "):].rstrip(".") if steps[0].startswith("compute ") else None
     value = eval_formula(formula) if formula and len(steps) == 1 else run_finqa_steps(steps)
@@ -70,8 +76,9 @@ def apply_calculator(answer: str) -> str:
     value, formula = result
     head, final = answer.rsplit("Answer:", 1)
     unit = re.search(r"\b(thousand|million|billion|percent)\b", final)
-    if unit and unit[1] == "percent" and not (formula and "%" in formula):
-        value *= 100  # a ratio (0.393) the model reports as '39.3 percent'
+    already_pct = formula and ("%" in formula or re.search(r"\*\s*100(?![\d.])", formula))
+    if unit and unit[1] == "percent" and not already_pct:
+        value *= 100  # a ratio (0.393) the model reports as '39.3 percent'; not when it already did x 100
     return f"{head}Answer: {value:.5f}" + (f" {unit[1]}" if unit else "")
 
 
