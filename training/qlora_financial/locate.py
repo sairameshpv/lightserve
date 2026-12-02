@@ -33,6 +33,14 @@ def find_cells(number: float, table, rows=None) -> list:
     return out
 
 
+def _clean_label(text: str) -> str:
+    """v4.1: no numbers in a label except years ('2019') and dates ('12/31/2012'): a stray '$ 201808' or '( 1 )' footnote in
+    a label taught the v4 model to pick wrong numbers."""
+    words = [w for w in str(text).split() if not re.search(r"\d", w) or re.fullmatch(r"((19|20)\d\d|\d{1,2}/\d{1,2}/\d{2,4})[,.:]?", w)]
+    s = re.sub(r"\(\s*\)|(?<!\S)\$(?!\S)", " ", " ".join(words))
+    return " ".join(s.split())
+
+
 def label(table, i: int, j: int) -> str:
     """'<row label>, <column heading>': the column heading is the nearest non-empty cell above, in
     a heading row (empty first cell) or the top row."""
@@ -42,7 +50,7 @@ def label(table, i: int, j: int) -> str:
         if cell and (k == 0 or not str(table[k][0]).strip()):
             heading = cell
             break
-    return f"{str(table[i][0]).strip()}, {heading}".strip(", ")
+    return f"{_clean_label(table[i][0])}, {_clean_label(heading)}".strip(", ")
 
 
 def _in_text(number: float, text: str):
@@ -58,7 +66,7 @@ def _in_text(number: float, text: str):
 def values_lines(numbers, table, text: str = "", rows=None) -> list:
     """v4 'Values:' lines for the numbers a calculation uses, as written ('5,829', '6.625%'):
     '- <row>, <column> = n' when exactly one table cell holds it (`rows`, e.g. FinQA's gold rows,
-    decides between several), '- from the text: <words> = n' when only the text has it, else
+    decides between several), '- from the text = n' when only the text has it, else
     '- n' (several cells and nothing to decide, or not found: no guess)."""
     out = []
     for s in numbers:
@@ -66,8 +74,8 @@ def values_lines(numbers, table, text: str = "", rows=None) -> list:
         cells = (find_cells(n, table, rows) if rows else []) or find_cells(n, table)
         if len(cells) == 1:
             out.append(f"- {label(table, *cells[0])} = {s}")
-        elif not cells and (phrase := _in_text(n, text)):
-            out.append(f"- from the text: {phrase} = {s}")
+        elif not cells and _in_text(n, text):
+            out.append(f"- from the text = {s}")  # v4.1: no quote (quotes carried other numbers)
         else:
             out.append(f"- {s}")
     return out

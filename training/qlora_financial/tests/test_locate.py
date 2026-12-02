@@ -37,7 +37,18 @@ def test_values_lines_say_where_each_number_comes_from():
     text = "total debt was $ 3.4 billion at year end , up from last year ."
     lines = values_lines(["1276", "3.4", "250", "77"], TABLE, text)
     assert lines == ["- net sales, 2019 = 1276",                       # one cell: row and column
-                     "- from the text: total debt was $ 3.4 = 3.4",    # in the text: the words before it
+                     "- from the text = 3.4",                          # in the text: no quote (v4.1)
                      "- 250",                                          # two cells: no guess
                      "- 77"]                                           # nowhere: listed as is
     assert values_lines(["250"], TABLE, text, rows={4}) == ["- other, 2019 = 250"]  # known row decides
+
+
+def test_labels_keep_years_but_drop_other_numbers():
+    # v4.1: a label with a stray number in it ("$ 201808") taught the model to pick wrong numbers
+    t = [["", "ending balance as of november 28 2008 $ 201808"], ["cash ( 1 )", "139549"]]
+    assert label(t, 1, 1) == "cash, ending balance as of november 2008"
+
+
+def test_labels_keep_dates():
+    t = [["", "12/31/2012", "12/31/2011"], ["alternatives", "109795", "104948"]]
+    assert label(t, 1, 1) == "alternatives, 12/31/2012" and label(t, 1, 2) == "alternatives, 12/31/2011"
