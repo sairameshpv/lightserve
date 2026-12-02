@@ -66,9 +66,11 @@ tried small first.
    alone can be 1.5 points lucky or unlucky.
 6. **Exams.** Every model answered the official **FinQA test** (1,147 questions), **ConvFinQA dev**
    (1,490 conversation turns; its test answers are private) and **TAT-QA test** (1,663), scored
-   both paper-style (exact match) and with our fairer checker plus a calculator that redoes the
+   with our two checkers: the **1% checker** (the final number within 1% of the answer; text
+   answers: the same words) and the **fair checker plus a calculator** that redoes the
    written-out arithmetic; and our own **1,404** test questions. Served by vLLM, one model per GPU;
-   each exam took about 2 minutes.
+   each exam took about 2 minutes. Neither is the papers' own grader (their exact-match /
+   execution-accuracy scripts, or an AI judge), so published scores compare only roughly.
 
 ### Reading: before and after
 
@@ -97,7 +99,7 @@ Reading taught the style and the gist, not exact numbers.
 
 Mean ± spread across seeds (n = number of runs). Official = all 4,300 official questions together.
 
-| Starting model, fine-tune style | n | Official, fair + calculator | Official, exact (paper-style) | Our 1,404 questions |
+| Starting model, fine-tune style | n | Official, fair + calculator | Official, 1% checker | Our 1,404 questions |
 |---|---|---|---|---|
 | Original (control), add-on | 5 | 82.2 ± 0.5 | 77.2 ± 0.5 | 80.1 ± 0.7 |
 | **Reader**, add-on | 5 | 82.3 ± 0.4 | 76.5 ± 0.3 | 80.2 ± 0.8 |
@@ -110,11 +112,12 @@ Mean ± spread across seeds (n = number of runs). Official = all 4,300 official 
 Per exam (fair + calculator, add-on): ConvFinQA 88.7 vs. 88.5, FinQA 79.7 vs. 79.9, TAT-QA 78.1 vs.
 78.4 (control vs. reader). Every model's per-exam summaries are in `results/h100/exams/`.
 
-- **Add-on fine-tune: a tie.** +0.1 on both main scores. On exact match the reader is 0.6 behind
-  (consistent across 5 runs), a small wording cost that the fair checker doesn't see.
+- **Add-on fine-tune: a tie.** +0.1 on both main scores. On the 1% checker, which grades the
+  model's own final number without the calculator, the reader is 0.6 behind (consistent across 5
+  runs): slightly worse arithmetic in its head, which the calculator evens out.
 - **All-weights fine-tune: a small edge for the reader**, +0.4 / +1.1 / +1.2 points, in the same
   direction on all three scores. Three runs each: a hint, not a measurement.
-- **All weights is worse than the add-on here** (−2 fair, −8 exact). It isn't the answer format
+- **All weights is worse than the add-on here** (−2 fair + calculator, −8 on the 1% checker). It isn't the answer format
   (same length, same decimals, same "Answer:" line; `results/h100/scripts/fmt.py`): the all-weights
   models write the right steps but get the final number wrong more often (gold −35.0: add-on
   −35.0, all weights −34.0). The calculator redoes the arithmetic from the steps, hiding most of
