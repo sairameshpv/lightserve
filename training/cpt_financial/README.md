@@ -1,4 +1,262 @@
-# Continued pretraining: Llama-3-8B-Instruct reads 10-K reports
+# Continued pretraining: Llama-3-8B reads 10-K reports
+
+Two rounds: **December 2026**, the full-scale run on 8× H100 (this first part), and **October
+2026**, the first small runs on one L40S (further down).
+
+## December 2026: the base model reads 21 years of 10-Ks (8× H100)
+
+**What this is.** With four days of free 8× H100 time (a Nebius grant for "continued pretraining of
+Llama-3-8B on SEC filings"), the **base** Llama-3-8B (not the chat version) read the whole 10-K
+library once: every annual report from 2000 to 2020 after cleaning, **4.95 billion tokens**, plus
+**0.87 billion** tokens of everyday web text so it wouldn't forget ordinary English. This time every
+weight was trained, not an add-on. Then the question that matters: does a model that has read all
+that make a better finance assistant once it's fine-tuned to answer questions?
+
+**Bottom line.**
+- **The reading worked as reading.** On 10-K pages it never saw, the model's perplexity fell from
+  **3.77 to 2.44 (−35%)**. Its writing now sounds like a real 10-K, and it knows company details
+  (asked about Occidental Petroleum, it names its Ingleside facility). The price: everyday English
+  got **10.7% worse** (WikiText perplexity 5.75 → 6.37).
+- **It did not make a better question-answerer.** Fine-tuned the same way, the model that read and
+  the one that didn't score **the same** on the official FinQA, ConvFinQA and TAT-QA exams and on
+  our 1,404 questions: 82.3% vs. 82.2% (5 runs each, differences far inside the run-to-run spread
+  of ~1.5 points). With all weights fine-tuned, the reader is ahead by about 0.4–1.2 points (3 runs
+  each), the only hint of a benefit.
+- **Why, most likely:** these exams are open-book. The report page comes with every question, so
+  they test finding the right table cell and doing the arithmetic, which the base model can already
+  learn, not knowing things about companies, which is what reading adds. The same result as in
+  October, now with ~29× the reading of October's 200M-token follow-up (233× its first run), all
+  weights trained, and proper controls.
+- **Two side results worth keeping:** averaging the reader's weights 50/50 with the original
+  keeps ~64% of the 10-K gain and avoids ~73% of the forgetting, at no training cost (and scores
+  best on the exams, by a hair); and full-model training of Llama-3-8B ran at **75–85k tokens/s on
+  8 H100s, ~52% of their theoretical peak** at best, scaling 4 → 8 GPUs at 99.7%.
+
+**The main challenge, in a picture:** a four-day exam where the clock starts whether or not your pen
+works. Everything was written and tested on small fake data before the window; the first GPU hours
+still found four problems (below), each fixed in minutes rather than hours because each step was
+tried small first.
+
+### How it was done
+
+1. **Build the library ("corpus"), 9 minutes on the machine's 128 processors.** The EDGAR-CORPUS
+   10-K text for 2000–2020: cleaned, filtered for quality, and with copies and near-copies removed
+   (companies copy last year's report and change a few numbers). **Test questions protected
+   ("decontamination"):** every filing quoting a sentence from our own test questions or from the
+   official FinQA test, ConvFinQA dev or TAT-QA test reports was dropped, 3,050 filings (about 2%),
+   so the exams can't be passed by memory. Result: 116,024 filings to read (4.95B tokens) and
+   13,770 held out for checking.
+2. **Add everyday text ("replay"), 90 seconds.** 868,194 educational web pages (FineWeb-Edu),
+   0.87B tokens, sized to be 15% of the reading, so the model keeps practising ordinary English.
+3. **Test the machinery (smoke run), then pick the learning speed ("learning-rate probes").** 20
+   updates on all 8 GPUs, a forced restart from a save point (losses matched to 4 decimals), then
+   three 110-update runs at learning rates 1e-5, 2e-5 and 4e-5. 4e-5 learned the filings only a
+   little faster but forgot twice as much everyday English and was unsteady at the start, so
+   **2e-5** was used.
+4. **The main read, 22.4 hours.** The whole library once (5.82B tokens, 1,421,460 pages of 4,096
+   tokens, every page exactly once in shuffled order), 5,553 updates of ~1M tokens each, all
+   weights, the model split across the 8 GPUs ("FSDP"). A check every 100 updates; a restart
+   point every 600.
+5. **Fine-tune for questions, the same recipe for everyone.** Our v3 recipe (34,141 question-answer
+   examples, `../qlora_financial/`) on four starting points: the **original** base model
+   ("control"), the **reader**, a **50/50 weight mix** of the two, and, for reference, our October
+   **v3** (Meta's Instruct model + the same recipe). Both fine-tune styles: the usual small
+   **add-on** (LoRA, one GPU, ~2 h) and **all weights** (8 GPUs, ~23 min). Each repeated with
+   different random seeds (5 runs per side for the add-on, 3 for all weights), because one run
+   alone can be 1.5 points lucky or unlucky.
+6. **Exams.** Every model answered the official **FinQA test** (1,147 questions), **ConvFinQA dev**
+   (1,490 conversation turns; its test answers are private) and **TAT-QA test** (1,663), scored
+   both paper-style (exact match) and with our fairer checker plus a calculator that redoes the
+   written-out arithmetic; and our own **1,404** test questions. Served by vLLM, one model per GPU;
+   each exam took about 2 minutes.
+
+### Reading: before and after
+
+The same 200 held-out 10-K pages and the WikiText-2 test set for both models. Lower is better.
+
+| Text (perplexity) | Original base model | **After reading** | Change |
+|---|---|---|---|
+| **10-K pages never read** | 3.77 (loss 1.327) | **2.44** (loss 0.891) | **−35%** |
+| Everyday English (WikiText-2) | 5.75 (loss 1.750) | 6.37 (loss 1.852) | +10.7% (worse) |
+
+**During the read** (the check every 100 updates, `results/h100/main_read_checks.csv`): the 10-K
+loss fell steadily, 1.275 → 1.013 by update 2,000 → 0.891 at the end, flattening as the learning
+rate wound down. The everyday-English loss rose early (1.750 → 1.860 by update 2,000), then stayed
+flat and even eased to 1.851: the forgetting happened in the first third, and the 15% everyday text
+held it in place after that.
+
+**What it writes.** Three openings about Occidental Petroleum, completed by each model
+(`results/h100/compare_oxy.json`): the reader writes like a real 10-K ("cash receipts from the sale
+of oil, NGLs, condensate, natural gas, chemicals and midstream services") where the original falls
+apart into "$1, 1, 1, 1…" or wrongly says Occidental refines oil; the reader also names Ingleside, a
+real Occidental facility. **Both invent dollar figures** (2019 revenue: the original says $22.5B,
+the reader $10.5B; it was about $21B, mainly from buying Anadarko, which neither mentions).
+Reading taught the style and the gist, not exact numbers.
+
+### Fine-tuned: the exams
+
+Mean ± spread across seeds (n = number of runs). Official = all 4,300 official questions together.
+
+| Starting model, fine-tune style | n | Official, fair + calculator | Official, exact (paper-style) | Our 1,404 questions |
+|---|---|---|---|---|
+| Original (control), add-on | 5 | 82.2 ± 0.5 | 77.2 ± 0.5 | 80.1 ± 0.7 |
+| **Reader**, add-on | 5 | 82.3 ± 0.4 | 76.5 ± 0.3 | 80.2 ± 0.8 |
+| 50/50 mix, add-on | 3 | **82.6** ± 0.0 | **77.6** ± 0.1 | **80.5** ± 0.4 |
+| Original (control), all weights | 3 | 80.3 ± 0.5 | 69.0 ± 0.3 | 77.9 ± 1.2 |
+| **Reader**, all weights | 3 | 80.7 ± 0.4 | 70.1 ± 0.6 | 79.1 ± 1.0 |
+| 50/50 mix, all weights | 1 | 80.4 | 69.1 | 78.2 |
+| v3 (Instruct + add-on, October) | 1 | 81.6 | 74.3 | 80.9 |
+
+Per exam (fair + calculator, add-on): ConvFinQA 88.7 vs. 88.5, FinQA 79.7 vs. 79.9, TAT-QA 78.1 vs.
+78.4 (control vs. reader). Every model's per-exam summaries are in `results/h100/exams/`.
+
+- **Add-on fine-tune: a tie.** +0.1 on both main scores. On exact match the reader is 0.6 behind
+  (consistent across 5 runs), a small wording cost that the fair checker doesn't see.
+- **All-weights fine-tune: a small edge for the reader**, +0.4 / +1.1 / +1.2 points, in the same
+  direction on all three scores. Three runs each: a hint, not a measurement.
+- **All weights is worse than the add-on here** (−2 fair, −8 exact). It isn't the answer format
+  (same length, same decimals, same "Answer:" line; `results/h100/scripts/fmt.py`): the all-weights
+  models write the right steps but get the final number wrong more often (gold −35.0: add-on
+  −35.0, all weights −34.0). The calculator redoes the arithmetic from the steps, hiding most of
+  it. One pass at learning rate 1e-5 cost some arithmetic skill; other settings weren't tried.
+- **The base model fine-tunes as well as Meta's chat model:** control 82.2 vs. v3 81.6. For this
+  task Meta's own chat training isn't needed.
+- **A single run would have misled.** The first reader run (seed 42) was its worst of five, 1.7
+  points under the first control run on our questions; with five runs each the gap is 0.1.
+
+### Weight averaging (no training)
+
+| Model (perplexity) | 10-K pages | WikiText-2 |
+|---|---|---|
+| Original | 3.77 | 5.75 |
+| 25% reader + 75% original | 3.36 | 5.80 |
+| **50% + 50%** | **2.92** | **5.92** |
+| 75% + 25% | 2.57 | 6.11 |
+| Reader | 2.44 | 6.37 |
+
+Each weight = α × reader + (1 − α) × original (`average.py`). The 50/50 mix keeps ~64% of the 10-K
+gain (in perplexity) and avoids ~73% of the forgetting, and fine-tunes to the best exam scores of
+all, though only by 0.3–0.4 points.
+
+### Training speed on 8× H100
+
+Full-model training of Llama-3-8B (fp32 master weights, bf16 compute, FSDP), 1M tokens per update,
+pages of 4,096 tokens, median of 17 updates after 3 warm-up ones (`pretrain.py --bench 20`):
+
+| GPUs | Pages per GPU | Recompute in-between values? | tokens/s | Peak memory per GPU |
+|---|---|---|---|---|
+| 8 | 4 (the main read) | yes | 75,100 | 55 GiB |
+| 8 | 2 | yes | 71,000 | 41 GiB |
+| 8 | 8 | yes | out of memory | (the fp32 word scores alone: 15.7 GiB) |
+| 4 | 4 | yes | 37,700 | 66 GiB |
+| 2 | 4 | yes | out of memory | |
+| 8 | 1 | no | 76,600 | 50 GiB |
+| **8** | **2** | **no** | **85,200** | 73 GiB |
+| 8 | 4, `torch.compile` | yes | 62,000 | 40 GiB |
+
+- **Scaling 4 → 8 GPUs: 99.7%** (37,700 × 2 = 75,400 vs. 75,100). The GPUs' fast links make
+  splitting the model nearly free.
+- **Best setting ~52% of the GPUs' peak** ("MFU": 6 × 8.03B parameters × 85,200 tokens/s ÷ 8 ×
+  989 TFLOP/s; counting attention adds a few points). Not recomputing saves ~13% but leaves only
+  ~6 GiB spare, which is why the read used the safer setting: it would have taken ~20 h, not 22.4.
+- **`torch.compile` was 17% slower** here (it saved memory); not investigated.
+- **The word-score table limits the batch.** With Liger's fused loss turned off (it crashes under
+  FSDP, below), the model writes out all 128,256 word scores for every position in fp32, and that
+  table, not the model, ran out of memory at 8 pages per GPU.
+
+### Problems found on the GPUs, and fixes
+
+1. **A missing system package.** Liger's GPU code compiles a small helper on first use and needs
+   Python's header files (`python3.12-dev`), absent from the machine image (October's lesson 9,
+   again). Now in `setup_h100.sh`.
+2. **A crash after 10 good updates (illegal memory access).** Liger's fused loss reads the output
+   layer's weights without running that layer, so FSDP never gathers them from the other GPUs; it
+   worked by luck until a save rearranged memory. FSDP's own warning pointed at it. Fix: the
+   ordinary loss under FSDP (TRL does the same by itself).
+3. **37% of the library would never have been read.** Pages came from random spots, fine for
+   October's small slices; reading as many pages as the library holds that way misses 1/e of it and
+   reads a quarter twice. Now each file is cut into back-to-back pages, all shuffled. Side effect,
+   caught from a mismatch: the check pages use the same picker, so they changed too, and the
+   "before" measurement had to be redone on the new pages (3.77, not the 4.08 first measured).
+4. **A save that never finished.** Saving an all-weights fine-tune, three GPUs queued their pieces
+   for the first one and exited before the hand-over completed; the first waited forever (a stack
+   snapshot with `py-spy` showed it stuck on the 2nd of 291 weights). Fix: everyone waits at the end
+   (`wait_for_everyone()`). The main read used the same save and got lucky; fixed there too.
+5. **Version pin.** FlashAttention for the fine-tune needs the `kernels` package below 0.19
+   (`0.18.2`); vLLM goes in its own environment, since it brings its own PyTorch.
+6. **My own queue scripts, twice.** A bare `wait` after starting vLLM servers in the background
+   never returns (servers don't end), which held the overnight queue for 22 minutes; and an old
+   launcher I believed stopped was still waiting and started re-running finished exams (caught 6
+   seconds in, nothing overwritten). Lesson: wait on the exact jobs, and confirm stopped processes
+   by their ID.
+
+### Time and cost
+
+About **36 hours of the machine (~290 of the 670 GPU-hours)** for everything above: the main read
+22.4 h; library, setup, smoke and probes ~3 h; 20 fine-tunes (13 add-on, 7 all-weights) and 21
+exam rounds the rest, many in parallel. Free under the grant; at the public on-demand price ($4.50 per GPU-hour, 2026-11) it would
+have been about $1,300.
+
+### What this does and doesn't show
+
+- **Does:** continued pretraining on a 5B-token domain library makes Llama-3-8B a much better
+  predictor of that domain's text, at a measurable cost in general text; and for page-provided
+  finance QA, it neither helps nor hurts once fine-tuned with a small add-on (5 seeds each).
+- **Doesn't:** whether the reading helps where knowledge matters. A **closed-book** test (questions
+  about companies without the report) would show that; it wasn't built. Nor: other learning rates
+  or more passes for the read, other settings for the all-weights fine-tune (whose arithmetic loss
+  may be fixable), or a bigger general-text share.
+- **The October hint, checked.** October's lighter reading also tied (74.0 vs. 75.0, one run each).
+  Now, with ~29× the reading and repeated runs, the answer holds.
+
+### Run it
+
+On an 8× H100 machine (`terraform/h100_cpt/`, then `setup_h100.sh`), from the repository root, with
+`~/hf_token.env` loaded. The exact commands, with times, are in `../../PENDING_WORK.md` (run book
+A0); the overnight queues that ran the fine-tunes and exams are in `results/h100/scripts/`.
+
+```
+python -m training.corpus_prep.prepare_corpus --out-dir ~/corpus --workers 120          # 9 min
+python -m training.corpus_prep.general_text --corpus-dir ~/corpus --workers 120          # 90 s
+torchrun --nproc_per_node 8 -m training.cpt_financial.pretrain --full --model ~/models/Meta-Llama-3-8B \
+    --corpus-dir ~/corpus --out-dir ~/cpt --run-name main --tokens 5822300160 --tokens-per-update 1048576 \
+    --per-gpu 4 --lr 2e-5 --warmup 100 --eval-every 100 --save-every 600                  # 22.4 h
+python -m training.cpt_financial.merge --base ~/cpt/main/model --out ~/models/cpt-bf16    # 16 GB copy
+python -m training.cpt_financial.evaluate --model ~/models/cpt-bf16 --corpus-dir ~/corpus --out after.json
+python -m training.cpt_financial.average --reader ~/models/cpt-bf16 --original ~/models/Meta-Llama-3-8B \
+    --alpha 0.5 --out ~/models/mix50
+# fine-tune (add-on, 1 GPU ~2 h; --full + torchrun on 8 GPUs ~23 min), then merge, serve, exams:
+python -m training.qlora_financial.train --model ~/models/cpt-bf16 --run-name reader --seed 1 \
+    --data-dir training/qlora_financial/data/v3 --bf16-base --bf16-adapters --liger --flash-attn \
+    --ckpt-skip-layers 7 --chat-template-from meta-llama/Meta-Llama-3-8B-Instruct
+python -m training.qlora_financial.official_eval --url http://localhost:8000 --model reader --out-dir exams/reader
+# speed test: 20 updates, no saves
+torchrun --nproc_per_node 8 -m training.cpt_financial.pretrain --full --bench 20 --per-gpu 2 --no-act-ckpt ...
+```
+
+### Technical details
+
+- Model `meta-llama/Meta-Llama-3-8B` (base); chat layout for the fine-tunes borrowed from
+  `Meta-Llama-3-8B-Instruct` (`--chat-template-from`), the end-of-turn marker's rows copied from
+  end-of-document (`init_chat_rows`), both end markers as stop tokens.
+- Main read: AdamW, peak lr 2e-5, cosine, 100 warm-up updates, 1,048,576 tokens per update (8 GPUs ×
+  4 pages × 8 rounds), fp32 master weights with bf16 compute, FSDP full shard per decoder layer with
+  activation checkpointing, Liger kernels without the fused loss; 80,542 s, 72,289 tokens/s average
+  including the 56 checks, peak 55.0 GiB per GPU.
+- All-weights fine-tune: lr 1e-5, cosine, 50 warm-up, 16 examples per update (8 GPUs × 1 × 2),
+  fp32 master weights, one epoch (2,134 updates).
+- Library: years 2000–2020 of EDGAR-CORPUS; removed 5,370 exact and 11,496 near copies, 3,938 with
+  repeated lines, 1,003 too short, 3,050 contaminated (`results/h100/library_stats.json`).
+- Files: `average.py` (weight mixes), `pretrain.py --full / --bench` (all-weights reading, speed
+  tests), `merge.py` (bf16 copies, add-on merges), `setup_h100.sh`; `results/h100/`: before/after
+  scores, mixes, learning-rate probes, the read's check curve, speed tests, every model's exam
+  summaries, the Occidental samples, and the queue and analysis scripts. Not in git: the models
+  (read model 30 GB, 16 GB copies, 20 fine-tunes), the 90 GB restart point, all answers (the
+  Mac's git-ignored `outputs/h100/` has the official exams' answers and logs, 34 MB).
+
+---
+
+# October 2026: first runs (Instruct, one L40S)
 
 **What this is.** A first "continued pretraining" run: the chat model we fine-tune elsewhere in this
 repo (Llama-3-8B-Instruct) simply **reads** 25 million tokens of SEC 10-K annual-report text, about

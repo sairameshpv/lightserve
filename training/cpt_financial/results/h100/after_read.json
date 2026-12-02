@@ -1,0 +1,38 @@
+{
+ "model": "/home/ubuntu/cpt/main/model",
+ "adapter": null,
+ "reading": [
+  {
+   "set": "check pile (10-K)",
+   "loss": 0.8913,
+   "perplexity": 2.438
+  },
+  {
+   "set": "WikiText-2 test",
+   "loss": 1.8515,
+   "perplexity": 6.369
+  }
+ ],
+ "answers": [
+  {
+   "question": "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\nNet sales for fiscal 2019 increased",
+   "answer": " 2.1% to $1,201.0 million from $1,177.7 million in fiscal 2018. The increase in net sales was primarily due to an increase in sales of our branded products, partially offset by a decrease in sales of our private label products. The increase in sales of our branded products was primarily due to an increase in sales of our branded products in the United States, partially offset by a decrease in sales of our branded products in Canada. The decrease in sales of our private label products was primarily due to a decrease in sales of our private label products in"
+  },
+  {
+   "question": "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+   "answer": " cash and cash equivalents, cash flows from operations, and borrowings under our credit facility. Our principal uses of cash are to meet debt service requirements, finance capital expenditures, and provide working capital. We believe that our cash and cash equivalents, cash flows from operations, and borrowings under our credit facility will be sufficient to fund our operations for the next twelve months. However, our ability to continue to fund these items and to reduce debt may be affected by general economic, financial, competitive, legislative, and regulatory factors, as well as other industry-specific factors such as the ability to control costs.\nCash"
+  },
+  {
+   "question": "Operating income differs from net income because",
+   "answer": " it excludes interest expense, interest income, income taxes, and other income and expense items. Operating income is used by management to measure the performance of the Company\u2019s operations and is a primary measure used to evaluate performance in connection with incentive compensation plans. Operating income is not a measure of financial performance under GAAP and should not be considered in isolation or as an alternative to net income, cash flows from operating activities and other measures determined in accordance with GAAP. Items excluded from operating income are significant components in understanding and assessing financial performance. Management regularly reviews net income, cash flows from operating activities and other measures"
+  },
+  {
+   "question": "The capital of Australia is",
+   "answer": " Canberra, which is located in the Australian Capital Territory. The Australian Capital Territory is a territory of Australia, which means that it is not a state, but rather a territory that is governed by the Australian government. The Australian Capital Territory is located in the south-eastern corner of Australia, and it is bordered by the states of New South Wales and Victoria.\nThe Australian Capital Territory is home to the Australian Parliament, and it is also home to many government departments and agencies. The Australian Capital Territory is a relatively small territory, with a population of just over 400,000 people. The capital city of"
+  },
+  {
+   "question": "Three tips for a job interview:\n1.",
+   "answer": " Be prepared. Know the company and the position you are applying for. Be ready to answer questions about your experience and skills. Be ready to ask questions about the company and the position.\n2. Be confident. Believe in yourself and your abilities. Be positive and enthusiastic.\n3. Be professional. Dress appropriately and be on time. Be polite and respectful. Be prepared to answer questions about your work history and your skills.\nHow to prepare for a job interview?\n1. Research the company and the position you are applying for.\n2. Practice answering common interview questions.\n3. Be prepared to ask questions"
+  }
+ ]
+}

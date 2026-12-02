@@ -1,0 +1,38 @@
+{
+ "model": "/home/ubuntu/models/mix25",
+ "adapter": null,
+ "reading": [
+  {
+   "set": "check pile (10-K)",
+   "loss": 1.2111,
+   "perplexity": 3.357
+  },
+  {
+   "set": "WikiText-2 test",
+   "loss": 1.7571,
+   "perplexity": 5.796
+  }
+ ],
+ "answers": [
+  {
+   "question": "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\nNet sales for fiscal 2019 increased",
+   "answer": " 2.1% to $1,004.1 million from$983.8 million in fiscal 2018. The increase in net sales was primarily due to an increase in sales of our new products, including the new 2019 model year vehicles, partially offset by a decrease in sales of our legacy products. The increase in sales of our new products was primarily due to the introduction of the new 2019 model year vehicles, including the new 2019 Ram 1500, which was launched in the fourth quarter of fiscal 2018. The decrease in sales of our legacy"
+  },
+  {
+   "question": "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+   "answer": " cash and cash equivalents, short-term investments, and cash flows from operations. We believe that our existing cash and cash equivalents, short-term investments, and cash flows from operations will be sufficient to meet our anticipated cash needs for working capital and capital expenditures for at least the next 12 months. Our future capital requirements will depend on many factors, including our rate of revenue growth, the expansion of our sales and marketing activities, the timing and extent of spending to support product development efforts, the timing of introductions of new products and enhancements to existing products, the costs to acquire or invest in complementary businesses,"
+  },
+  {
+   "question": "Operating income differs from net income because",
+   "answer": " it excludes interest expense and income taxes. Operating income is a measure of a company\u2019s profitability from ongoing business operations, excluding non-recurring expenses and one-time events. It is calculated by subtracting operating expenses from operating revenues.\nOperating income is an important metric for investors because it provides a more accurate picture of a company\u2019s profitability than net income. This is because net income can be affected by one-time events or non-recurring expenses, which can distort the true picture of a company\u2019s profitability. Operating income, on the other hand, is a more stable measure of profitability that can be used to compare"
+  },
+  {
+   "question": "The capital of Australia is",
+   "answer": " Canberra, which is located in the Australian Capital Territory (ACT). The ACT is located in the southeast of the country, and is surrounded by the states of New South Wales and Victoria. The ACT is home to a number of important government institutions, including the Parliament of Australia, the High Court of Australia, and the Australian National University.\nThe ACT is a relatively small territory, with a total area of just over 2,400 square kilometers. The majority of the population lives in the capital city of Canberra, which has a population of around 400,000 people. The ACT is a highly urban"
+  },
+  {
+   "question": "Three tips for a job interview:\n1.",
+   "answer": " Be prepared. Know the company, the position, and the people you will be meeting with. Research the company\u2019s website, read the job description, and look up the names of the people you will be meeting with. This will help you feel more confident and prepared for the interview.\n2. Be yourself. It\u2019s important to be authentic and genuine in an interview. Don\u2019t try to be someone you\u2019re not, and don\u2019t be afraid to show your personality. The people you\u2019re meeting with want to get to know you as a person, not just as a potential employee.\n3. Be"
+  }
+ ]
+}

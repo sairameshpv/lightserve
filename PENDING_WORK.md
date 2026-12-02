@@ -7,7 +7,12 @@ from earlier projects. Nothing here has been started.
 
 Nebius tenant `Nebius-Academy-8dj`: one 8x H100 machine, 670 free GPU-hours
 (about 84 hours of the whole machine). Hours not used by Dec 5 00:00 UK are lost.
-Model: Meta-Llama-3-8B-Instruct throughout (no change of base model).
+Model: the BASE Meta-Llama-3-8B (decided Nov 29; the grant is for continued pretraining).
+
+**Status Dec 2, 12:00 UK: steps 1-10 DONE**, plus seed repeats, all-weights fine-tunes, weight
+mixes and a speed study; results and write-up in `training/cpt_financial/README.md` (December
+part). ~290 of 670 GPU-hours used. Still open: step 11 (results are home), keeping any models (no
+bucket: lost at teardown), optional extra GPU work, and the teardown (step 12, by Dec 4 12:00 PST).
 
 ## A0. Run book (Dec 1-5)
 

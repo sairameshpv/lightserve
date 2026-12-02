@@ -1,0 +1,41 @@
+{
+ "model": "full_control_s2",
+ "results": {
+  "ConvFinQA": {
+   "n": 1490,
+   "errors": 0,
+   "numeric": 1486,
+   "seen_in_training": 0,
+   "official": 84.1,
+   "fair": 71.1,
+   "fair_calc": 87.4,
+   "clean_official": 84.1,
+   "clean_fair": 71.1,
+   "clean_fair_calc": 87.4
+  },
+  "FinQA": {
+   "n": 1147,
+   "errors": 0,
+   "numeric": 1125,
+   "seen_in_training": 37,
+   "official": 62.0,
+   "fair": 37.2,
+   "fair_calc": 80.2,
+   "clean_official": 62.3,
+   "clean_fair": 37.4,
+   "clean_fair_calc": 80.3
+  },
+  "TAT-QA": {
+   "n": 1663,
+   "errors": 0,
+   "numeric": 1118,
+   "seen_in_training": 1,
+   "official": 61.2,
+   "fair": 56.6,
+   "fair_calc": 75.3,
+   "clean_official": 61.1,
+   "clean_fair": 56.6,
+   "clean_fair_calc": 75.3
+  }
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "dataset": "HuggingFaceFW/fineweb-edu/sample-10BT",
+ "documents": 868194,
+ "tokens": 873363340,
+ "share": 0.15,
+ "seconds": 90,
+ "files": [
+  {
+   "file": "gen_000.bin",
+   "tokens": 100000244
+  },
+  {
+   "file": "gen_001.bin",
+   "tokens": 100001071
+  },
+  {
+   "file": "gen_002.bin",
+   "tokens": 100000868
+  },
+  {
+   "file": "gen_003.bin",
+   "tokens": 100000431
+  },
+  {
+   "file": "gen_004.bin",
+   "tokens": 100000403
+  },
+  {
+   "file": "gen_005.bin",
+   "tokens": 100000787
+  },
+  {
+   "file": "gen_006.bin",
+   "tokens": 100000241
+  },
+  {
+   "file": "gen_007.bin",
+   "tokens": 100001189
+  },
+  {
+   "file": "gen_008.bin",
+   "tokens": 73358106
+  }
+ ]
+}

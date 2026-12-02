@@ -1,0 +1,38 @@
+{
+ "model": "/home/ubuntu/models/Meta-Llama-3-8B",
+ "adapter": null,
+ "reading": [
+  {
+   "set": "check pile (10-K)",
+   "loss": 1.3272,
+   "perplexity": 3.77
+  },
+  {
+   "set": "WikiText-2 test",
+   "loss": 1.7499,
+   "perplexity": 5.754
+  }
+ ],
+ "answers": [
+  {
+   "question": "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\nNet sales for fiscal 2019 increased",
+   "answer": " 2.1% to $1,010.0 million from$988.8 million in fiscal 2018. The increase in net sales was primarily due to an increase in sales of our products in the United States, partially offset by a decrease in sales of our products in Europe. The increase in net sales in the United States was primarily due to an increase in sales of our products in the United States, partially offset by a decrease in sales of our products in Europe. The decrease in net sales in Europe was primarily due to a decrease in sales of our products in Europe, partially offset"
+  },
+  {
+   "question": "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+   "answer": " cash and cash equivalents, including short-term investments, and our ability to generate cash from operations. We believe that our cash and cash equivalents, including short-term investments, and our ability to generate cash from operations will be sufficient to meet our working capital and capital expenditure requirements for at least the next 12 months. We have not entered into any off-balance sheet arrangements that have or are reasonably likely to have a current or future effect on our financial condition, changes in financial condition, revenues or expenses, results of operations, liquidity, capital expenditures or capital resources that are material to investors.\n\nThe following table"
+  },
+  {
+   "question": "Operating income differs from net income because",
+   "answer": " it does not include the effects of interest and income taxes. Operating income is a measure of the company\u2019s profitability from ongoing operations. It is calculated by subtracting operating expenses from operating revenues. Operating income is also known as earnings before interest and taxes (EBIT).\nOperating income is a key metric for investors because it provides a more accurate picture of a company\u2019s profitability than net income. This is because net income can be affected by one-time events, such as the sale of assets or the recognition of gains or losses on investments. Operating income, on the other hand, is a more stable measure of"
+  },
+  {
+   "question": "The capital of Australia is",
+   "answer": " Canberra, which is located in the Australian Capital Territory. The city is located in the south-east of the country, about 280 km from Sydney. Canberra is the largest city in the Australian Capital Territory and the eighth largest city in Australia. The city is located on the Molonglo River, which flows into the Murrumbidgee River. The city is located in the Australian Capital Territory, which is a territory of the Commonwealth of Australia. The city is located in the Australian Capital Territory, which is a territory of the Commonwealth of Australia. The city is located in the Australian Capital Territory,"
+  },
+  {
+   "question": "Three tips for a job interview:\n1.",
+   "answer": " Be prepared. Know the company, know the job, know yourself.\n2. Be yourself. Be honest. Be confident.\n3. Be professional. Be polite. Be respectful.\nWhat are the 3 most important things to remember when interviewing?\nWhat are the 3 most important things to remember when interviewing?\n1. Be prepared. Know the company, know the job, know yourself.\n2. Be yourself. Be honest. Be confident.\n3. Be professional. Be polite. Be respectful.\nWhat are the 3 most important things to remember when interviewing?\n1. Be prepared. Know the"
+  }
+ ]
+}

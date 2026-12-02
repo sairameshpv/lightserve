@@ -1,0 +1,11 @@
+{
+ "gpus": 8,
+ "per_gpu": 2,
+ "rounds": 16,
+ "act_ckpt": true,
+ "compile": false,
+ "updates": 20,
+ "seconds_per_update": 14.77056361999712,
+ "tokens_per_s": 70991,
+ "peak_gib": 41.1
+}

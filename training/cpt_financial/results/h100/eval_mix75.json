@@ -1,0 +1,38 @@
+{
+ "model": "/home/ubuntu/models/mix75",
+ "adapter": null,
+ "reading": [
+  {
+   "set": "check pile (10-K)",
+   "loss": 0.945,
+   "perplexity": 2.573
+  },
+  {
+   "set": "WikiText-2 test",
+   "loss": 1.8104,
+   "perplexity": 6.113
+  }
+ ],
+ "answers": [
+  {
+   "question": "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\nNet sales for fiscal 2019 increased",
+   "answer": " 2.3% to $1.1 billion from $1.1 billion in fiscal 2018. The increase in net sales was primarily due to an increase in sales of our branded products, partially offset by a decrease in sales of our private label products. The increase in sales of our branded products was primarily due to an increase in sales of our branded products in the United States, partially offset by a decrease in sales of our branded products in Canada. The decrease in sales of our private label products was primarily due to a decrease in sales of our private label products in the United States,"
+  },
+  {
+   "question": "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+   "answer": " cash flows from operations, cash and cash equivalents, and available borrowings under our credit facility. We believe that our existing cash and cash equivalents, cash flows from operations, and available borrowings under our credit facility will be sufficient to meet our anticipated cash needs for at least the next twelve months. Our future capital requirements will depend on many factors, including our rate of revenue growth, the timing and extent of spending to support development efforts, the expansion of sales and marketing activities, the timing of introductions of new products and services, and the continuing market acceptance of our products. Although we are currently not"
+  },
+  {
+   "question": "Operating income differs from net income because",
+   "answer": " it excludes interest expense, interest income, income taxes, and other income and expense items. Operating income is a non-GAAP financial measure that is used by management to measure the performance of the Company\u2019s business. Management believes that operating income is useful to investors because it provides a measure of operating performance that is unaffected by differences in capital structures, capital investment cycles and ages of related assets among otherwise comparable companies. Operating income is not a substitute for net income determined in accordance with GAAP.\nThe following table reconciles operating income to net income for the years ended December 31, 2012, "
+  },
+  {
+   "question": "The capital of Australia is",
+   "answer": " Canberra, which is located in the Australian Capital Territory (ACT). The ACT is a federal territory of Australia, which means that it is governed by the Australian government rather than by a state government. The ACT is located in the south-eastern corner of Australia, and it is bordered by the states of New South Wales and Victoria.\nThe ACT is home to a number of important government institutions, including the Australian Parliament, the High Court of Australia, and the Australian National University. The ACT is also home to a number of cultural institutions, including the National Gallery of Australia, the National Museum of Australia,"
+  },
+  {
+   "question": "Three tips for a job interview:\n1.",
+   "answer": " Be prepared. Know the company and the position you are applying for. Be ready to answer questions about your experience and skills. Be ready to ask questions about the company and the position.\n2. Be confident. Believe in yourself and your abilities. Be positive and enthusiastic.\n3. Be professional. Dress appropriately, be on time, and be polite. Be respectful of the interviewer and the company.\nHow to prepare for a job interview\nHow to prepare for a job interview\nHow to prepare for a job interview\nHow to prepare for a job interview\nHow to prepare for a job interview\nHow"
+  }
+ ]
+}
