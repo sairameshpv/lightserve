@@ -42,6 +42,7 @@ def test_without_the_new_options_nothing_changes(monkeypatch):
 
 
 def test_seed_sets_the_trainers_seed_and_defaults_to_42(monkeypatch):
+    pytest.importorskip("trl")  # sft_config builds TRL's SFTConfig; CI's training job has no trl
     from training.qlora_financial.train import sft_config
     for argv, seed in ((["train", "--smoke"], 42), (["train", "--smoke", "--seed", "7"], 7)):
         monkeypatch.setattr("sys.argv", argv)
@@ -50,6 +51,7 @@ def test_seed_sets_the_trainers_seed_and_defaults_to_42(monkeypatch):
 
 
 def test_full_mode_trains_all_weights_in_fp32_at_a_lower_rate_and_keeps_16_per_update(monkeypatch):
+    pytest.importorskip("trl")  # sft_config builds TRL's SFTConfig; CI's training job has no trl
     import torch
     from training.qlora_financial.train import sft_config
     monkeypatch.setattr("sys.argv", ["train", "--full"])
