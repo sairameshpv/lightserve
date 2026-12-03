@@ -480,6 +480,96 @@ It picks **5e-5 for both methods**, and so 5e-5 for PPO too.
 
 The trial adapters and `v3_merged` stay on the node under `~/rl/` (not in git).
 
+## December: four ways to go past v3 (8× H100)
+
+After the December reading run (`training/cpt_financial/README.md`), the v3 recipe on the base
+model scored **82.2%** on the official exams (fair checker + calculator, 5 runs). This section
+tries four ways to go higher, each measured against that baseline, plus a fairer comparison
+with published results. In short: **only a bigger model helped.**
+
+| What was tried | n | Official, fair + calculator | Official, 1% checker | Our 1,404 questions |
+|---|---|---|---|---|
+| v3 recipe, base model (the baseline) | 5 | 82.2 ± 0.5 | 77.2 ± 0.5 | 80.1 ± 0.7 |
+| v3 recipe, 50/50 mix model | 3 | 82.6 ± 0.0 | 77.6 ± 0.1 | 80.5 ± 0.4 |
+| **1. New answer format (v4)**, base / mix | 3 / 2 | 79.4 / 79.8 | 75.0 / 75.0 | 78.3 / 77.9 |
+| **1b. v4 with cleaned labels (v4.1)**, base / mix | 3 / 2 | 80.8 / 80.5 | 76.1 / 75.6 | 79.5 / 79.3 |
+| **2. 70B model** (Llama-3.3-70B-Instruct, v3 recipe) | 1 | **85.4** | **83.5** | **84.5** |
+| **3. Majority vote of 16 answers**, mix / base | 1 / 1 | 82.4 / 82.6 (single answer: 82.6 / 82.5) | | |
+| **4. RL (GRPO) on the mix model** | 1 | 82.4 (start: 82.6) | 77.2 (77.6) | 81.5 (80.9) |
+
+**1. A new answer format: list the values, then one formula.** The top published system for
+TAT-QA (TAT-LLM) first copies the numbers it needs, then writes one formula, then lets a
+program compute it. v4 teaches the same: `Values:` lines naming each number's table row and
+column (`- net sales, 2019 = 276`), a `Formula:` line, then `Answer:`. The idea: a wrong pick
+becomes visible and less likely. It came out **2.8 points worse**. Reading the errors showed why:
+the copied labels and text quotes often held *other* numbers (a footnote `( 1 )`, a stray
+`$ 201808`), which the model then used. v4.1 removed every number from labels except years and
+dates, and dropped the text quotes: half the loss came back, but it still trails v3 by 1.4
+(the 3 v4.1 runs are within 0.3 of each other, so the gap is real). It helps only TAT-QA
+without the calculator (exact match 58.1 → 60.6), the one dataset whose own answers are written
+this way. **For an 8B model, v3's plain step lines stay.**
+
+**2. A bigger model: +3.2.** The same v3 recipe as an add-on on a 4-bit Llama-3.3-70B-Instruct
+(all 8 GPUs, ~2 h), merged and served across 8 GPUs. Per exam (fair + calculator): FinQA 83.3,
+ConvFinQA 92.1, TAT-QA 80.8. Without the calculator it gains far more (FinQA execution accuracy
+32.9 → 43.8): the 70B mostly does arithmetic better, and the calculator already gives the 8B
+most of that. One run only, but the gain is 6× the 8B's run-to-run spread.
+
+**3. Majority voting: no gain.** 16 answers per question at temperature 0.7; the most common
+result after the calculator wins (`official_eval --samples 16`). ±0.1–0.2 on both models, as on
+our own questions in October (+0.5). For the mix model, **at least one of the 16 answers is
+right for 90.7%** of questions (single answer: 82.6%), but on 57% all 16 are right and on 9%
+none is: the model's mistakes repeat, so counting doesn't find the right one.
+
+**4. RL with GRPO: no gain.** 4,000 numeric training questions (test documents excluded), 8
+answers each, reward 1 when right under the fair checker after the calculator (`grpo.py`,
+TRL's `GRPOTrainer`, learning rate 5e-5, 249 updates on 8 GPUs, ~1 h 40 min). Against its starting
+model, question by question: 77 fixed, 86 broken (p = 0.53); 68% of answers didn't change at all.
+The training reward stayed flat (0.86 → 0.87). Why: **on 91% of the practice questions all 8
+answers scored the same** (about 80% all right, 10% all wrong), and GRPO learns nothing from
+those. The practice questions came from the fine-tune's own training split, so the model had
+largely learned their answers already; on the official exams, which it hasn't seen, 34% of
+questions get mixed answers. A next run should practise on questions the fine-tune never saw.
+October's trials (see *RL: PPO vs DPO vs GRPO*) were just as timid at this rate.
+- **A NaN problem on 8 GPUs.** The first full run broke at update 9: the gradient came out as
+  NaN ("not a number") with a normal loss, the optimizer wrote it into the weights, and update
+  10 crashed while generating. A guard (`NonFiniteGradGuard`) now drops any update with NaN or
+  infinite gradients; it dropped **17 of 249** (7%). The likely cause (not proven): two questions
+  of very different lengths per GPU, padded in bf16 with PyTorch's built-in attention.
+  FlashAttention, which doesn't pad, would be the fix for a next run.
+
+**The papers' own graders.** Our checkers allow small differences; the papers don't. Every saved
+answer was re-scored the way the published papers score (`paper_grader.py`): FinQA / ConvFinQA
+"execution accuracy" (the result rounded to 5 decimals must equal the gold), and TAT-QA's
+official exact match and F1 (its `tatqa_metric.py`, downloaded, not copied).
+
+| Model | FinQA exec. acc. (with calc.) | ConvFinQA exec. acc. (with calc.) | TAT-QA exact / F1 (with calc.) |
+|---|---|---|---|
+| v3, base model (5 runs) | 77.6 | 87.7 | 72.6 / 82.1 |
+| v3, 50/50 mix (3 runs) | 78.1 | 87.6 | 73.6 / 83.0 |
+| v4.1, base model (3 runs) | 74.5 | 86.1 | 73.0 / 82.2 |
+| **70B, v3** (1 run) | **81.3** | **91.1** | **75.2 / 84.2** |
+| *Published:* Fin-R1 (7B) | 76.0 | 85.0 | |
+| *Published:* TAT-LLM 7B / 70B | | | 76.4 / 85.1, 81.4 / 88.4 |
+
+- **"With the calculator" is the fair column** for FinQA: its official grader runs the model's
+  program, which is what the calculator does with the steps. Without it, the 8B's own arithmetic
+  rarely matches to 5 decimals (FinQA 32.9).
+- **On FinQA and ConvFinQA we are at or above the published numbers**, already with the 8B.
+  Not exactly like for like: our models train on each dataset's own training split (as TAT-LLM
+  does), and Fin-R1 is graded by an AI judge.
+- **TAT-QA is the gap**: even the 70B is behind TAT-LLM-7B. The lost points are text and list
+  answers, where TAT-LLM's extract-then-answer format is built for the dataset.
+
+**Technical details.** Results per model: `training/cpt_financial/results/h100/exams/` and
+`paper_grades.txt`; RL per-update numbers: `results/h100/rl_grpo_mix50_metrics.log`; the queue
+scripts: `results/h100/scripts/` (`v4.sh`, `v41.sh`, `llama70b.sh`, `vote.sh`, `rltest.sh`,
+`rl.sh`). Format: `prepare_dataset.py --format extract`, `locate.py` (row/column labels),
+`calculator.py` reads `Formula:` lines. The 70B: QLoRA rank 16, 8 GPUs in step (DDP),
+`--grad-accum 2`, 2,134 updates in 1 h 59 min (after ~40 min loading), served with vLLM tensor parallel 8 and
+`VLLM_ALLREDUCE_USE_FLASHINFER=0` (vLLM's FlashInfer all-reduce wants to build a kernel and
+`ninja` isn't on the PATH). Error kinds: `error_analysis.py`.
+
 ## Model registry and quality gate
 
 Each adapter is kept as a numbered version of one registered model,
@@ -958,6 +1048,11 @@ sources down more than 2 points.
   weaker case than ever; v3 would be the starting model. *Started* as a
   PPO vs DPO vs GRPO comparison without the calculator in the reward. It's
   paused after the learning-rate trials (see *RL: PPO vs DPO vs GRPO*).
+  *December:* a full GRPO run with the calculator in the reward on 8× H100 gave no gain
+  (82.6 → 82.4, p = 0.53; see *December: four ways to go past v3*): 91% of its practice
+  questions, taken from the fine-tune's own training split, gave 8 equally scored answers. A
+  next try would practise on questions the fine-tune never saw, keep only those whose answers
+  disagree, and use FlashAttention.
 - **Serving on lightserve**: merge the adapter into bf16 weights
   (`merge_and_unload()`), then load it with lightserve's own loader.
   lightserve has no LoRA or 4-bit support today.

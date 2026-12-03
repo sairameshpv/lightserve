@@ -9,8 +9,12 @@ documents never used). Trains a fresh add-on (train.py's LoRA settings) on a mer
 torchrun --nproc-per-node 8 -m training.qlora_financial.grpo --model ~/models/mix50-sft --max-steps 10
 """
 
+from transformers import TrainerCallback
+
 from training.qlora_financial.official_eval import grade
 from training.qlora_financial.verify_finetune import _final_answer
+
+_LAST_BATCH = {"prompt_chars": []}  # this GPU's latest questions' lengths, for the guard's log
 
 
 def rl_score(answer: str, label: str) -> float:
@@ -22,7 +26,29 @@ def rl_score(answer: str, label: str) -> float:
 def reward(prompts, completions, label, **kwargs) -> list:
     """TRL reward function: completions are chat messages (or plain text); `label` is the dataset column."""
     texts = [c[-1]["content"] if isinstance(c, list) else c for c in completions]
+    _LAST_BATCH["prompt_chars"] = sorted({len(str(p)) for p in prompts or []})
     return [rl_score(t, g) for t, g in zip(texts, label)]
+
+
+class NonFiniteGradGuard(TrainerCallback):
+    """Drops an update whose gradients hold NaN/inf (the whole update, on every GPU alike: the
+    gradients are already averaged across GPUs here), so one bad batch can't break the weights;
+    counts and logs each skip. First full run: NaN gradient at update 9, broken weights at 10."""
+
+    def __init__(self):
+        self.skipped = 0
+
+    def on_pre_optimizer_step(self, args, state, control, model=None, **kwargs):
+        import torch
+        grads = [p.grad for p in model.parameters() if p.grad is not None]
+        if all(torch.isfinite(g).all() for g in grads):
+            return
+        for p in model.parameters():
+            p.grad = None  # the optimizer skips parameters without a gradient
+        self.skipped += 1
+        step = state.global_step + 1 if state else "?"
+        print(f"[guard] update {step}: non-finite gradient, skipped ({self.skipped} so far); "
+              f"question lengths (chars) {_LAST_BATCH['prompt_chars']}", flush=True)
 
 
 def main():
@@ -57,8 +83,9 @@ def main():
         num_train_epochs=1, bf16=True, gradient_checkpointing=True, logging_steps=1, save_steps=100,
         log_completions=True, report_to="none", seed=42)
     trainer = GRPOTrainer(model=model, reward_funcs=reward, args=config, train_dataset=data,
-                          processing_class=tok, peft_config=qlora_configs()[1])
+                          processing_class=tok, peft_config=qlora_configs()[1], callbacks=[guard := NonFiniteGradGuard()])
     trainer.train()
+    print(f"[guard] {guard.skipped} updates skipped in all", flush=True)
     trainer.save_model(str(Path(args.output_dir) / "adapter"))
 
 

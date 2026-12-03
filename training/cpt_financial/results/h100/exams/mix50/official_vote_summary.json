@@ -1,0 +1,50 @@
+{
+ "model": "mix50",
+ "results": {
+  "ConvFinQA": {
+   "n": 1490,
+   "errors": 0,
+   "numeric": 1486,
+   "seen_in_training": 0,
+   "official": 88.7,
+   "fair": 79.3,
+   "fair_calc": 88.2,
+   "clean_official": 88.7,
+   "clean_fair": 79.3,
+   "clean_fair_calc": 88.2,
+   "vote_official": 88.1,
+   "vote_fair": 77.4,
+   "vote_fair_calc": 88.4
+  },
+  "FinQA": {
+   "n": 1147,
+   "errors": 0,
+   "numeric": 1125,
+   "seen_in_training": 37,
+   "official": 71.1,
+   "fair": 52.5,
+   "fair_calc": 80.0,
+   "clean_official": 71.0,
+   "clean_fair": 52.8,
+   "clean_fair_calc": 80.0,
+   "vote_official": 69.9,
+   "vote_fair": 46.7,
+   "vote_fair_calc": 80.0
+  },
+  "TAT-QA": {
+   "n": 1663,
+   "errors": 0,
+   "numeric": 1118,
+   "seen_in_training": 1,
+   "official": 71.9,
+   "fair": 66.7,
+   "fair_calc": 79.3,
+   "clean_official": 72.0,
+   "clean_fair": 66.8,
+   "clean_fair_calc": 79.4,
+   "vote_official": 70.8,
+   "vote_fair": 64.7,
+   "vote_fair_calc": 78.8
+  }
+ }
+}

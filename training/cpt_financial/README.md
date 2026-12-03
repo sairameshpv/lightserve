@@ -127,6 +127,10 @@ Per exam (fair + calculator, add-on): ConvFinQA 88.7 vs. 88.5, FinQA 79.7 vs. 79
 - **A single run would have misled.** The first reader run (seed 42) was its worst of five, 1.7
   points under the first control run on our questions; with five runs each the gap is 0.1.
 
+After these exams: a new answer format, a 70B model, majority voting, RL and the papers' own
+graders were tried on top; see *December: four ways to go past v3* in
+`training/qlora_financial/README.md` (only the 70B helped: 85.4).
+
 ### Weight averaging (no training)
 
 | Model (perplexity) | 10-K pages | WikiText-2 |

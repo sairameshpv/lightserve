@@ -1,0 +1,41 @@
+{
+ "model": "v41_mix50_s1",
+ "results": {
+  "ConvFinQA": {
+   "n": 1490,
+   "errors": 0,
+   "numeric": 1486,
+   "seen_in_training": 0,
+   "official": 86.4,
+   "fair": 77.9,
+   "fair_calc": 86.6,
+   "clean_official": 86.4,
+   "clean_fair": 77.9,
+   "clean_fair_calc": 86.6
+  },
+  "FinQA": {
+   "n": 1147,
+   "errors": 0,
+   "numeric": 1125,
+   "seen_in_training": 37,
+   "official": 67.3,
+   "fair": 48.8,
+   "fair_calc": 75.2,
+   "clean_official": 67.4,
+   "clean_fair": 48.7,
+   "clean_fair_calc": 75.3
+  },
+  "TAT-QA": {
+   "n": 1663,
+   "errors": 0,
+   "numeric": 1118,
+   "seen_in_training": 1,
+   "official": 71.1,
+   "fair": 66.1,
+   "fair_calc": 78.2,
+   "clean_official": 71.2,
+   "clean_fair": 66.2,
+   "clean_fair_calc": 78.3
+  }
+ }
+}
