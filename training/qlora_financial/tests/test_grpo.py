@@ -33,3 +33,13 @@ def test_guard_drops_an_update_with_broken_gradients_and_counts_it():
     layer.weight.grad = torch.tensor([[float("nan"), 1.0]])
     guard.on_pre_optimizer_step(None, None, None, model=layer)
     assert layer.weight.grad is None and layer.bias.grad is None and guard.skipped == 1  # whole update dropped
+
+
+def test_practice_questions_come_from_a_rows_file_when_given(tmp_path):
+    import json
+    from training.qlora_financial.grpo import practice_rows
+    row = {"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "q"},
+                        {"role": "assistant", "content": LABEL}], "source": "FinQA", "group": "g"}
+    f = tmp_path / "rows.jsonl"
+    f.write_text(json.dumps(row) + "\n")
+    assert practice_rows(str(f), "unused", 4000) == [{"prompt": row["messages"][:2], "label": LABEL}]

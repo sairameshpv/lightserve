@@ -52,7 +52,76 @@ def parse_args():
                     "(FSDP, torchrun); saves one model folder (<out>/model) instead of an adapter")
     ap.add_argument("--chat-template-from", help="for a BASE --model: borrow this model's chat layout "
                     "(meta-llama/Meta-Llama-3-8B-Instruct) and set up the chat-marker rows")
+    ap.add_argument("--teacher", help="folder of teacher_logprobs.py files: also match the teacher's "
+                    "next-word probabilities on every answer word (no --liger; --flash-attn is fine)")
+    ap.add_argument("--kd-weight", type=float, default=0.5, help="share of the teacher-matching loss")
     return ap.parse_args()
+
+
+def kd_sum(logits, t_ids, t_lp):
+    """Teacher-matching loss summed over answer tokens: KL(teacher || student) over the teacher's
+    top-k words, both renormalised over those k words (so a student that already matches costs 0).
+    logits [n, V] (student), t_ids / t_lp [n, k] (teacher's top-k ids and log-probabilities)."""
+    import torch
+    s = torch.log_softmax(logits.float().gather(-1, t_ids.long()), -1)
+    t = torch.log_softmax(t_lp.float(), -1)
+    return (t.exp() * (t - s)).sum()
+
+
+def answer_length(labels) -> int:
+    """How many tokens at the end of one example are the answer (the trained part)."""
+    n = int((labels != -100).sum())
+    assert n > 0 and bool((labels[-n:] != -100).all()), "the answer must be one block at the end"
+    return n
+
+
+def load_teacher(folder: str) -> dict:
+    """{example key: (top-k ids [n, k], log-probs [n, k])} from teacher_logprobs.py's files."""
+    import numpy as np
+    out = {}
+    for f in sorted(Path(folder).glob("part*_[0-9][0-9][0-9].npz")):
+        z = np.load(f)
+        for j, key in enumerate(z["keys"]):
+            a, b = z["offsets"][j], z["offsets"][j + 1]
+            out[str(key)] = (z["ids"][a:b], z["lp"][a:b])
+    return out
+
+
+def make_kd_trainer(teacher: dict, weight: float):
+    """SFTTrainer whose loss is (1 - weight) x the usual answer loss + weight x the teacher-matching
+    loss, both summed over answer tokens and divided like TRL's (per answer token in the update).
+    One example per batch, answer at the end: the output layer runs only on the answer positions.
+    Validation uses TRL's usual loss (the teacher saw only training examples)."""
+    import torch
+    from trl import SFTTrainer
+    from training.qlora_financial.teacher_logprobs import example_key
+
+    class KDTrainer(SFTTrainer):
+        def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+            if not model.training:  # validation: TRL's usual loss (batches of 4; comparable with earlier runs)
+                return super().compute_loss(model, inputs, return_outputs=return_outputs,
+                                            num_items_in_batch=num_items_in_batch)
+            ids, labels = inputs["input_ids"], inputs["labels"]
+            assert ids.shape[0] == 1, "--teacher needs one example per batch (--batch-size 1)"
+            n = answer_length(labels[0])
+            # all inputs but the labels: with --flash-attn (padding-free) that includes position_ids
+            out = model(**{k: v for k, v in inputs.items() if k != "labels"}, use_cache=False,
+                        logits_to_keep=n + 1)
+            logits = out.logits[0, :-1]                     # the n positions that predict the answer
+            loss = torch.nn.functional.cross_entropy(logits.float(), labels[0, -n:], reduction="sum")
+            hit = teacher.get(example_key(ids[0].tolist()))
+            if hit is not None:
+                t_ids, t_lp = (torch.as_tensor(x, device=logits.device) for x in hit)
+                assert t_ids.shape[0] == n, f"teacher has {t_ids.shape[0]} answer tokens, the example {n}"
+                kd = kd_sum(logits, t_ids, t_lp)
+                loss = (1 - weight) * loss + weight * kd
+                self._metrics["train"]["kd"].append(kd.item() / n)
+            else:
+                raise KeyError("a training example the teacher didn't see: teacher and data don't match")
+            loss = loss / (num_items_in_batch if num_items_in_batch is not None else n)
+            return (loss, out) if return_outputs else loss
+
+    return KDTrainer
 
 
 def load_init_adapter(model, adapter_dir) -> None:
@@ -236,6 +305,12 @@ def main():
     if args.full:  # every weight trains: no add-on, no 4-bit, no partial-checkpointing trick
         quant, lora, args.ckpt_skip_layers, args.bf16_adapters = None, None, 0, False
     callbacks = [make_ckpt_skip_callback(args.ckpt_skip_layers)] if args.ckpt_skip_layers else []
+    if args.teacher:  # Liger's fused loss never builds the word probabilities that matching needs
+        assert not (args.liger or args.full) and config.per_device_train_batch_size == 1, \
+            "--teacher works with one example per batch, without --liger / --full"
+        teacher = load_teacher(args.teacher)
+        print(f"teacher: {len(teacher)} examples from {args.teacher}, weight {args.kd_weight}")
+        SFTTrainer = make_kd_trainer(teacher, args.kd_weight)
     trainer = SFTTrainer(model=args.model, args=config, train_dataset=train_ds, eval_dataset=val_ds,
                          quantization_config=quant, peft_config=lora, callbacks=callbacks,
                          processing_class=tokenizer)  # saved next to the adapter, layout included

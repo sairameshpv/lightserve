@@ -51,6 +51,17 @@ class NonFiniteGradGuard(TrainerCallback):
               f"question lengths (chars) {_LAST_BATCH['prompt_chars']}", flush=True)
 
 
+def practice_rows(rows_file, data_dir: str, n: int) -> list:
+    """GRPO's questions as {prompt, label}: the rows in `rows_file` (e.g. rl_filter's pick) if given,
+    else n numeric questions sampled from the training split (rl_data)."""
+    import json
+    from pathlib import Path
+    from training.qlora_financial.rl_data import numeric_rows, stratified_sample
+    rows = ([json.loads(line) for line in open(rows_file)] if rows_file
+            else stratified_sample(numeric_rows(Path(data_dir) / "train.jsonl"), n))
+    return [{"prompt": r["messages"][:2], "label": r["messages"][2]["content"]} for r in rows]
+
+
 def main():
     import argparse
     from pathlib import Path
@@ -58,12 +69,13 @@ def main():
     from datasets import Dataset
     from transformers import AutoModelForCausalLM, AutoTokenizer
     from trl import GRPOConfig, GRPOTrainer
-    from training.qlora_financial.rl_data import numeric_rows, stratified_sample
     from training.qlora_financial.train import qlora_configs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="merged fine-tuned model (bf16 folder)")
     ap.add_argument("--data-dir", default="training/qlora_financial/data/v3")
     ap.add_argument("--n-train", type=int, default=4000)
+    ap.add_argument("--rows", help="practise on these rows instead (rl_filter.py's output)")
+    ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--output-dir", required=True)
     ap.add_argument("--lr", type=float, default=5e-5, help="October's sweep pick for the add-on")
     ap.add_argument("--beta", type=float, default=0.0, help="KL penalty to the starting model (TRL default 0)")
@@ -71,8 +83,7 @@ def main():
     ap.add_argument("--prompts-per-gpu", type=int, default=2, help="x 8 answers each per update")
     args = ap.parse_args()
 
-    rows = stratified_sample(numeric_rows(Path(args.data_dir) / "train.jsonl"), args.n_train)
-    data = Dataset.from_list([{"prompt": r["messages"][:2], "label": r["messages"][2]["content"]} for r in rows])
+    data = Dataset.from_list(practice_rows(args.rows, args.data_dir, args.n_train))
     tok = AutoTokenizer.from_pretrained(args.model)
     tok.pad_token = tok.pad_token or tok.eos_token
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16)
@@ -80,7 +91,7 @@ def main():
         output_dir=args.output_dir, learning_rate=args.lr, beta=args.beta, max_steps=args.max_steps,
         num_generations=8, per_device_train_batch_size=8 * args.prompts_per_gpu, gradient_accumulation_steps=1,
         max_completion_length=512, temperature=1.0, mask_truncated_completions=True,
-        num_train_epochs=1, bf16=True, gradient_checkpointing=True, logging_steps=1, save_steps=100,
+        num_train_epochs=args.epochs, bf16=True, gradient_checkpointing=True, logging_steps=1, save_steps=100,
         log_completions=True, report_to="none", seed=42)
     trainer = GRPOTrainer(model=model, reward_funcs=reward, args=config, train_dataset=data,
                           processing_class=tok, peft_config=qlora_configs()[1], callbacks=[guard := NonFiniteGradGuard()])

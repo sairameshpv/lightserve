@@ -77,3 +77,23 @@ def test_base_model_chat_rows_end_of_turn_copies_end_of_document_and_headers_get
     assert torch.equal(emb[31], emb[26]) and torch.equal(head[31], head[26])    # end of turn = end of document
     assert torch.allclose(emb[28], emb[:26].mean(0)) and torch.allclose(emb[29], emb[:26].mean(0))
     assert torch.equal(head[:31], before_head[:31])                              # nothing else changed
+
+
+def test_matching_loss_is_zero_when_the_student_already_matches_the_teacher():
+    from training.qlora_financial.train import kd_sum
+    t_lp = torch.log_softmax(torch.tensor([[2.0, 1.0, 0.0], [0.5, 0.2, -1.0]]), -1)   # teacher's top-3, 2 tokens
+    t_ids = torch.tensor([[4, 1, 7], [0, 2, 3]])
+    student = torch.full((2, 10), -5.0)
+    student.scatter_(1, t_ids, t_lp)                      # same shape over the teacher's top words
+    assert kd_sum(student, t_ids, t_lp).abs() < 1e-5
+    uniform = torch.zeros(2, 10)                          # a student with no opinion pays a positive price
+    p = t_lp.exp() / t_lp.exp().sum(-1, keepdim=True)
+    want = (p * (p.log() - torch.log(torch.full((2, 3), 1 / 3)))).sum()
+    assert torch.allclose(kd_sum(uniform, t_ids, t_lp), want, atol=1e-5)
+
+
+def test_the_answer_is_the_labelled_tail_of_one_example():
+    from training.qlora_financial.train import answer_length
+    assert answer_length(torch.tensor([-100, -100, -100, 5, 6, 7])) == 3
+    with pytest.raises(AssertionError):
+        answer_length(torch.tensor([-100, 5, -100, 7]))  # not one tail: padding or several answers
