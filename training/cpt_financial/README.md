@@ -16,7 +16,8 @@ that make a better finance assistant once it's fine-tuned to answer questions?
 - **The reading worked as reading.** On 10-K pages it never saw, the model's perplexity fell from
   **3.77 to 2.44 (−35%)**. Its writing now sounds like a real 10-K, and it knows company details
   (asked about Occidental Petroleum, it names its Ingleside facility). The price: everyday English
-  got **10.7% worse** (WikiText perplexity 5.75 → 6.37).
+  got **10.7% worse** (WikiText perplexity 5.75 → 6.37), and general knowledge dipped (MMLU
+  65.5 → 62.4; the 50/50 mix below: 64.3).
 - **It did not make a better question-answerer.** Fine-tuned the same way, the model that read and
   the one that didn't score **the same** on the official FinQA, ConvFinQA and TAT-QA exams and on
   our 1,404 questions: 82.3% vs. 82.2% (5 runs each, differences far inside the run-to-run spread
@@ -129,7 +130,10 @@ Per exam (fair + calculator, add-on): ConvFinQA 88.7 vs. 88.5, FinQA 79.7 vs. 79
 
 After these exams: a new answer format, a 70B model, majority voting, RL and the papers' own
 graders were tried on top; see *December: four ways to go past v3* in
-`training/qlora_financial/README.md` (only the 70B helped: 85.4).
+`training/qlora_financial/README.md` (only the 70B helped: 85.4). On the last day, RL on unseen
+questions and learning from the 70B's word probabilities were tried on the 50/50 mix (82.8 and
+83.0 ± 0.4 vs. 82.6, neither beyond chance), and the 70B's serving speed was measured; see
+*December, last day* there.
 
 ### Weight averaging (no training)
 
@@ -144,6 +148,33 @@ graders were tried on top; see *December: four ways to go past v3* in
 Each weight = α × reader + (1 − α) × original (`average.py`). The 50/50 mix keeps ~64% of the 10-K
 gain (in perplexity) and avoids ~73% of the forgetting, and fine-tunes to the best exam scores of
 all, though only by 0.3–0.4 points.
+
+### Did it forget? Three standard tests
+
+WikiText perplexity says the reader got 10.7% worse at everyday English, but perplexity isn't a
+skill. So on the last day, before any fine-tune, the five models sat three standard
+general-knowledge tests (the Open LLM Leaderboard v1 settings, `lm-evaluation-harness` 0.4.13
+with vLLM): **MMLU** (57 school and university subjects, 5 worked examples first), **ARC-Challenge**
+(grade-school science, 25 examples), **HellaSwag** (pick the sensible end of a sentence, 10
+examples). Percent right; the ± is one standard error.
+
+| Model | MMLU (± 0.4) | ARC-Challenge (± 1.4) | HellaSwag (± 0.4) |
+|---|---|---|---|
+| Original (base Llama-3-8B) | 65.5 | 59.1 | 82.3 |
+| 25% reader + 75% original | 65.1 | 58.1 | 82.2 |
+| **50% + 50%** | **64.3** (−1.2) | 57.5 | **82.1** (−0.2) |
+| 75% + 25% | 63.4 | 57.7 | 81.6 |
+| Reader | 62.4 (−3.1) | 57.5 | 81.1 (−1.2) |
+
+- **Real but modest forgetting.** The reader lost 3.1 points of MMLU (about 8 standard errors) and
+  1.2 of HellaSwag. ARC moved less than its own error, so it can't tell the models apart.
+- **The 50/50 mix keeps most of it back**: −1.2 on MMLU, nothing measurable on HellaSwag. Together
+  with its 10-K gain and its exam scores, it stays the model to use.
+- **The cost grows steadily with the reader's share**, matching WikiText: 0.4, 1.2, 2.1, 3.1 MMLU
+  points for 25, 50, 75, 100% reader.
+
+Per-test results: `results/h100/forget/` (ARC and HellaSwag: `acc_norm`, as the leaderboard
+reports them); script `results/h100/scripts/forget.sh`.
 
 ### Training speed on 8× H100
 

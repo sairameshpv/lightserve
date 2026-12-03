@@ -1,0 +1,1 @@
+part0_000.npz: 200 examples, 4740 answer tokens, teacher's top word = gold 94.5%, 176 s

@@ -1,0 +1,12 @@
+vllm:spec_decode_num_drafts_total{engine="0",model_name="llama70b"} 6479.0
+vllm:spec_decode_num_drafts_created{engine="0",model_name="llama70b"} 1.796290680207943e+09
+vllm:spec_decode_num_draft_tokens_total{engine="0",model_name="llama70b"} 19437.0
+vllm:spec_decode_num_draft_tokens_created{engine="0",model_name="llama70b"} 1.7962906802079685e+09
+vllm:spec_decode_num_accepted_tokens_total{engine="0",model_name="llama70b"} 15857.0
+vllm:spec_decode_num_accepted_tokens_created{engine="0",model_name="llama70b"} 1.7962906802079868e+09
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="llama70b",position="0"} 5637.0
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="llama70b",position="1"} 5294.0
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="llama70b",position="2"} 4926.0
+vllm:spec_decode_num_accepted_tokens_per_pos_created{engine="0",model_name="llama70b",position="0"} 1.7962906802080073e+09
+vllm:spec_decode_num_accepted_tokens_per_pos_created{engine="0",model_name="llama70b",position="1"} 1.7962906802080166e+09
+vllm:spec_decode_num_accepted_tokens_per_pos_created{engine="0",model_name="llama70b",position="2"} 1.7962906802080219e+09

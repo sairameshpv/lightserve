@@ -496,6 +496,8 @@ with published results. In short: **only a bigger model helped.**
 | **2. 70B model** (Llama-3.3-70B-Instruct, v3 recipe) | 1 | **85.4** | **83.5** | **84.5** |
 | **3. Majority vote of 16 answers**, mix / base | 1 / 1 | 82.4 / 82.6 (single answer: 82.6 / 82.5) | | |
 | **4. RL (GRPO) on the mix model** | 1 | 82.4 (start: 82.6) | 77.2 (77.6) | 81.5 (80.9) |
+| **5. RL again, on unseen questions** (last day) | 1 | 82.8 (start: 82.6) | 77.1 (77.6) | 80.7 (80.9) |
+| **6. Learning from the 70B's probabilities** (last day), mix | 3 | 83.0 ± 0.4 | 77.6 ± 0.2 | 81.0 ± 0.2 |
 
 **1. A new answer format: list the values, then one formula.** The top published system for
 TAT-QA (TAT-LLM) first copies the numbers it needs, then writes one formula, then lets a
@@ -549,6 +551,9 @@ official exact match and F1 (its `tatqa_metric.py`, downloaded, not copied).
 | v3, 50/50 mix (3 runs) | 78.1 | 87.6 | 73.6 / 83.0 |
 | v4.1, base model (3 runs) | 74.5 | 86.1 | 73.0 / 82.2 |
 | **70B, v3** (1 run) | **81.3** | **91.1** | **75.2 / 84.2** |
+| 70B, v3, served with 8-bit weights (FP8) | 80.7 | 91.1 | 75.0 / 84.3 |
+| v3, 50/50 mix + the 70B's probabilities (3 runs) | 77.9 | 88.4 | 73.9 / 83.2 |
+| v3, 50/50 mix + RL on unseen questions (1 run) | 77.2 | 88.7 | 73.5 / 82.4 |
 | *Published:* Fin-R1 (7B) | 76.0 | 85.0 | |
 | *Published:* TAT-LLM 7B / 70B | | | 76.4 / 85.1, 81.4 / 88.4 |
 
@@ -569,6 +574,121 @@ scripts: `results/h100/scripts/` (`v4.sh`, `v41.sh`, `llama70b.sh`, `vote.sh`, `
 `--grad-accum 2`, 2,134 updates in 1 h 59 min (after ~40 min loading), served with vLLM tensor parallel 8 and
 `VLLM_ALLREDUCE_USE_FLASHINFER=0` (vLLM's FlashInfer all-reduce wants to build a kernel and
 `ninja` isn't on the PATH). Error kinds: `error_analysis.py`.
+
+## December, last day: RL on unseen questions, learning from the 70B, serving the 70B
+
+The last full day of the 8× H100 grant answered three questions left open above, side by side
+(GPUs 0-3 and 4-7). A fourth, whether reading 10-Ks cost general knowledge, is in
+`training/cpt_financial/README.md` (*Did it forget?*). In short: **neither new way of training
+the 8B moved it by a point; the 70B serves fastest with 8-bit weights.**
+
+### 5. RL again, on questions the model never trained on: no gain overall
+
+Item 4 found GRPO had nothing to learn from: on 91% of its practice questions all 8 answers
+scored the same. This time the practice questions came from the **validation split**, which the
+fine-tune never trained on.
+
+1. **Pick useful questions** (`rl_filter.py`). The 50/50-mix model answered each of the 1,481
+   numeric validation questions 8 times (temperature 1.0). 726 were always right, 173 always
+   wrong and **582 (39%) mixed**: those were kept. ~1 min on one GPU.
+2. **Practise** (`grpo.py --rows … --epochs 3`). The same settings as item 4, 3 passes over
+   the 582 questions: 216 updates in 1 h 12 min on GPUs 4-7. The guard dropped 6 updates with
+   NaN gradients.
+3. **What happened in practice.** The reward rose from 0.75 to 0.92, and the share of groups with
+   all 8 answers scoring alike went from 51% to 97%. The model got its practice questions right.
+4. **What happened on the exams.** 82.6 → 82.8, question by question 123 fixed and 115 broken
+   (p = 0.65). 70% of answers didn't change. ConvFinQA alone went 88.2 → 89.6 (50 fixed, 29
+   broken, p = 0.024), but that is one of six comparisons, so a hint at most. On our 1,404
+   questions: 80.9 → 80.7.
+
+**Reading it:** the model learned the 582 questions rather than a skill that carries over. Three
+passes over a few hundred questions is a small diet, and the exams' mistakes are mostly the same
+repeated ones voting couldn't fix (item 3). A bigger pool of unseen questions would be the next
+try; RL is parked here.
+
+### 6. Learning from the 70B's word probabilities ("knowledge distillation"): +0.3, inside the noise
+
+The 70B scores 2.8 points above the 8B. Simply training the 8B on the 70B's answers would teach
+nothing new: the 70B was fine-tuned on the same questions, so its right answers are the gold
+answers. What it adds is **how sure it is of each word**: for every word of a gold answer, its
+top 20 next words and their probabilities (e.g. "subtract 62%, divide 30%, add 5%"). That works
+only because the two models split text into the same token numbers (they differ in 249 unused
+reserved names).
+
+1. **Record the teacher** (`teacher_logprobs.py`). The 70B (bf16, 2 GPUs per copy, 2 copies) read
+   all 34,141 training examples once and saved, for every answer token, its top 20 tokens and
+   their log-probabilities: 36 files, **1 h 15 min on 4 GPUs**. Its top word is the gold word
+   **94.5%** of the time (checked on 200 examples first).
+2. **Train the student** (`train.py --teacher … --kd-weight 0.5`). The v3 recipe on the 50/50-mix
+   model, but the loss on each answer is half the usual "give the gold word" and half "match the
+   70B's probabilities" (forward KL divergence over the 70B's top 20). 3 seeds, one GPU each,
+   2 h 14 min.
+3. **A speed trap, found before the full runs.** The first try ran at 27 s per update instead of
+   ~3.9 s. A 10-update probe showed the new loss cost nothing: the old recipe's speed came from
+   Liger and FlashAttention, which the new code had switched off. With FlashAttention back on:
+   3.95 s per update, and the same first loss (1.682 vs. 1.681 without it).
+4. **Result.** 82.6 ± 0.0 → **83.0 ± 0.4** (3 runs each; official exams, fair checker +
+   calculator). All 3 runs at or above the plain recipe and ConvFinQA +0.5-0.9 in all three, but
+   question by question no run is beyond chance (132/106, 117/120, 135/116 fixed/broken;
+   p = 0.11, 0.90, 0.26). Below the 1-point bar set beforehand.
+
+**Reading it:** the 70B agrees with the gold word 94.5% of the time, so most of what it "teaches"
+is the label the 8B already learns. At best this closed a tenth of the gap. The 70B's real edge
+is arithmetic and reading tables, which a matching loss on short answers can't pass on.
+
+### 7. Serving the 70B: how fast, on how many GPUs
+
+The fine-tuned 70B under vLLM, sent 400 real exam prompts (in its own chat layout, 840 tokens
+long on average) with each answer fixed to the 70B's own answer length (25 tokens on average).
+Four load levels: 1, 8, 32 and 128 requests at once. Answers per second / median time for a whole
+answer:
+
+| Setup | 1 at a time | 8 | 32 | 128 |
+|---|---|---|---|---|
+| 4 GPUs, full precision (bf16) | 2.2 / 414 ms | 9.9 / 787 ms | 16.2 / 1.9 s | 17.5 / 6.7 s |
+| **4 GPUs, 8-bit weights (FP8)** | 3.1 / 301 ms | 12.5 / 606 ms | 20.2 / 1.5 s | **23.8 / 5.0 s** |
+| 2 GPUs, FP8 | 2.0 / 456 ms | 8.1 / 936 ms | 12.6 / 2.4 s | 14.2 / 8.5 s |
+| 4 GPUs, bf16 + the 8B guessing ahead | **3.7 / 257 ms** | 11.3 / 689 ms | 15.2 / 2.0 s | 15.9 / 7.6 s |
+| 8 GPUs, bf16 | 2.9 / 278 ms | 13.1 / 522 ms | 25.6 / 1.2 s | 27.2 / 4.1 s |
+
+- **8-bit weights are the best buy.** On 4 GPUs, FP8 serves 36% more answers at 128 at once and is
+  faster at every level, and it scores **85.2 vs. 85.4** on the official exams (inside one run's
+  noise). Half the GPUs (2, FP8) still give 80% of 4 GPUs at full precision: **per GPU, 2× FP8 is
+  the most efficient setup measured.**
+- **"Guessing ahead" ("speculative decoding") helps only one user at a time.** The fine-tuned 8B
+  proposes 3 words, the 70B checks them in one step; it accepts **82%** (15,857 of 19,437). Alone,
+  that makes it the fastest setup (7.4 ms per word vs. 15.3). By 32 users at once it is slower
+  than without it: the GPUs are busy anyway, and the 8B's extra work and rejected guesses cost
+  more than they save. (Earlier work found the same on lightserve's own engine, see
+  `benchmarks/speculative_decoding/`.)
+- **8 GPUs in one copy** give 55% more than 4 at 128 at once (27.2 vs. 17.5), not 100%. Two
+  separate 4-GPU FP8 copies on the same 8 GPUs would very likely serve more (one copy alone does
+  20.2 at 32 at once and 23.8 at 128), but that pairing wasn't measured.
+
+**Two flaws caught in the first run and fixed before these numbers:**
+- vLLM's benchmark ignored the per-prompt answer lengths and asked for 256 words each
+  (`--custom-output-len` defaults to 256; `-1` uses the prompts' own).
+- The same 400 prompts were sent at every load level, so vLLM's prompt cache ("prefix caching")
+  skipped most of the prompt work at the later levels and flattered them. Rerun with the cache off.
+
+### Technical details
+
+- RL v2: `rl_filter.py` (`sample_eval.chat`, n = 8, temperature 1.0, 512 tokens; `grpo.rl_score`);
+  `grpo.py --rows ~/rl/val_mixed.jsonl --epochs 3`, otherwise as item 4. Per-update numbers:
+  `training/cpt_financial/results/h100/rl_grpo2_mix50_metrics.log`.
+- Distillation: `teacher_logprobs.py` (transformers, bf16, `device_map="auto"` over 2 GPUs,
+  `max_memory` 79 GiB per GPU; hidden states → `lm_head` only at answer positions → top 20;
+  examples keyed by a hash of their token ids; one `.npz` per 1,000 examples). `train.py
+  --teacher DIR --kd-weight 0.5 --flash-attn`: loss = (1 − w) × cross-entropy + w × KL(teacher ‖
+  student) over the teacher's top 20 (both renormalised), summed over answer tokens, divided by
+  `num_items_in_batch`; batch size 1, `logits_to_keep` = answer length + 1 (TRL's fused head gives
+  no logits, so the trainer's training loss is replaced; validation uses TRL's own).
+- Serving: vLLM 0.34, `vllm bench serve --dataset-name custom --custom-output-len -1 --ignore-eos`,
+  `--disable-prefix-caching`, `--quantization fp8`, `--speculative-config
+  '{"model": "mix50-sft", "num_speculative_tokens": 3}'`, `VLLM_ALLREDUCE_USE_FLASHINFER=0`.
+  Results and the table: `results/h100/serving/`.
+- Scripts: `results/h100/scripts/` (`rlfilter.sh`, `rl2.sh`, `kd.sh`, `kd2.sh`, `kdspeed2.sh`,
+  `make_bench_data.py`, `serve_bench.sh`, `bench2.sh`, `bench_table.py`, `paired.py`).
 
 ## Model registry and quality gate
 
@@ -1078,6 +1198,11 @@ sources down more than 2 points.
 - `rl_data.py`, `rl_reward.py`, `rl_pairs.py`: the RL question sets, the
   fair-checker reward OpenRLHF calls, and DPO pairs from v3's own answers
   (`--subset` for the source-balanced 1,000).
+- `grpo.py`, `rl_filter.py`: GRPO with TRL on the fine-tuned model (`--rows` for a
+  chosen question set) and the filter that keeps questions with mixed answers
+  (see *December, last day*).
+- `teacher_logprobs.py`: the 70B's top-20 word probabilities on every training
+  answer, for `train.py --teacher --kd-weight` (see *December, last day*).
 - `registry.py`, `promote.py`: model versions with scores and lineage in
   MLflow, and the quality gate (see *Model registry and quality gate*).
 - `drift.py`, `make_traffic.py`: the query-drift check and synthetic query

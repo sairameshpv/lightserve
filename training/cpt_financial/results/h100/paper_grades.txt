@@ -33,3 +33,8 @@ v4_mix50 {"FinQA": {"n": 1147, "exec": 30.3, "exec_calc": 72.1}, "ConvFinQA": {"
 v4_mix50_s1 {"FinQA": {"n": 1147, "exec": 29.9, "exec_calc": 72.1}, "ConvFinQA": {"n": 1490, "exec": 67.2, "exec_calc": 84.6}, "TAT-QA": {"n": 1663, "em": 58.1, "f1": 67.4, "em_calc": 71.4, "f1_calc": 80.6}}
 mix50_vote {"FinQA": {"n": 1147, "exec": 31.8, "exec_calc": 78.1}, "ConvFinQA": {"n": 1490, "exec": 68.3, "exec_calc": 87.4}, "TAT-QA": {"n": 1663, "em": 57.8, "f1": 67.2, "em_calc": 73.8, "f1_calc": 83.2}}
 control_vote {"FinQA": {"n": 1147, "exec": 31.1, "exec_calc": 77.6}, "ConvFinQA": {"n": 1490, "exec": 69.7, "exec_calc": 88.3}, "TAT-QA": {"n": 1663, "em": 58.4, "f1": 67.5, "em_calc": 73.3, "f1_calc": 82.4}}
+grpo2_mix50 {"FinQA": {"n": 1147, "exec": 31.3, "exec_calc": 77.2}, "ConvFinQA": {"n": 1490, "exec": 69.0, "exec_calc": 88.7}, "TAT-QA": {"n": 1663, "em": 58.9, "f1": 67.8, "em_calc": 73.5, "f1_calc": 82.4}}
+kd_mix50 {"FinQA": {"n": 1147, "exec": 32.7, "exec_calc": 78.2}, "ConvFinQA": {"n": 1490, "exec": 69.7, "exec_calc": 88.7}, "TAT-QA": {"n": 1663, "em": 58.7, "f1": 68.2, "em_calc": 74.1, "f1_calc": 83.6}}
+kd_mix50_s1 {"FinQA": {"n": 1147, "exec": 33.0, "exec_calc": 77.2}, "ConvFinQA": {"n": 1490, "exec": 69.8, "exec_calc": 88.3}, "TAT-QA": {"n": 1663, "em": 59.2, "f1": 68.4, "em_calc": 73.2, "f1_calc": 82.5}}
+kd_mix50_s2 {"FinQA": {"n": 1147, "exec": 33.1, "exec_calc": 78.4}, "ConvFinQA": {"n": 1490, "exec": 69.9, "exec_calc": 88.3}, "TAT-QA": {"n": 1663, "em": 58.9, "f1": 68.0, "em_calc": 74.3, "f1_calc": 83.4}}
+llama70b_v3_fp8 {"FinQA": {"n": 1147, "exec": 44.1, "exec_calc": 80.7}, "ConvFinQA": {"n": 1490, "exec": 77.0, "exec_calc": 91.1}, "TAT-QA": {"n": 1663, "em": 66.3, "f1": 75.6, "em_calc": 75.0, "f1_calc": 84.3}}

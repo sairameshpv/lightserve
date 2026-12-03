@@ -1,0 +1,107 @@
+06:33:33 filter server up
+06:34:12 filter exit 0: 1481 questions: {'all_right': 726, 'all_wrong': 173, 'mixed': 582}; kept 582 -> /home/ubuntu/rl/val_mixed.jsonl
+06:34:13 filter done
+06:34:44 grpo2_mix50 start (582 questions)
+07:47:04 grpo2_mix50 train exit 0; 100%|██████████| 216/216 [1:11:59<00:00, 15.00s/it][guard] 6 updates skipped in all
+07:47:36 merge: /home/ubuntu/models/mix50-sft + /home/ubuntu/rl/grpo2_mix50/adapter -> /home/ubuntu/models/grpo2_mix50-sft (bf16); stop tokens [128001, 128009]
+07:48:36 server up
+07:50:14 exams grpo2_mix50 exit 0
+07:50:14 rl2 done
+07:00:28 start
+07:03:55 teacher trial exit 0: part0_000.npz: 200 examples, 4740 answer tokens, teacher's top word = gold 94.5%, 176 s
+08:17:21 teacher pass exit 0 / 0: 36 files
+08:19:51 practice run exit 1: 
+14:32:15 kd2 start
+14:34:47 practice run exit 0: Peak GPU memory: 17.9 GiB
+14:37:02 student fine-tunes started: kd_mix50 kd_mix50_s1 kd_mix50_s2
+16:53:02 student fine-tunes done
+16:53:32 merge kd_mix50: /home/ubuntu/models/mix50 + /home/ubuntu/sft/kd_mix50/adapter -> /home/ubuntu/mo
+16:54:03 merge kd_mix50_s1: /home/ubuntu/models/mix50 + /home/ubuntu/sft/kd_mix50_s1/adapter -> /home/ubuntu
+16:54:36 merge kd_mix50_s2: /home/ubuntu/models/mix50 + /home/ubuntu/sft/kd_mix50_s2/adapter -> /home/ubuntu
+16:55:46 servers up
+16:57:27 exams kd_mix50 exit 0
+16:57:27 exams kd_mix50_s1 exit 0
+16:57:27 exams kd_mix50_s2 exit 0
+16:57:27 kd done
+07:47:55 start
+07:54:29 trial exit 0: |mmlu                                   |      2|none  |      |acc   |   |0.6754|±  |0.0133|
+08:36:52 base exit 0/0/0
+08:38:37 mix25 exit 0/0/0
+08:39:02 reader exit 0/0/0
+09:21:37 mix50 exit 0/0/0
+09:22:54 mix75 exit 0/0/0
+09:22:54 forget done
+06:32:53 tp4_bf16 server up
+06:33:03 tp4_bf16 c=1 exit 1
+06:33:12 tp4_bf16 c=8 exit 1
+06:33:22 tp4_bf16 c=32 exit 1
+06:33:32 tp4_bf16 c=128 exit 1
+06:33:48 tp4_bf16 done
+06:34:17 restart after installing pandas (vllm bench needs it)
+06:35:27 tp4_bf16 server up
+06:38:18 tp4_bf16 c=1 exit 0
+06:39:56 tp4_bf16 c=8 exit 0
+06:41:15 tp4_bf16 c=32 exit 0
+06:41:49 tp4_bf16 c=128 exit 0
+06:42:04 tp4_bf16 done
+06:44:42 restart: answers were 256 tokens (custom-output-len default), now each prompt's own length; first results kept in bench70b/out256
+06:45:53 tp4_bf16 server up
+06:46:19 tp4_bf16 c=1 exit 0
+06:46:42 tp4_bf16 c=8 exit 0
+06:47:05 tp4_bf16 c=32 exit 0
+06:47:18 tp4_bf16 c=128 exit 0
+06:47:33 tp4_bf16 done
+06:48:43 tp4_fp8 server up
+06:49:07 tp4_fp8 c=1 exit 0
+06:49:28 tp4_fp8 c=8 exit 0
+06:49:49 tp4_fp8 c=32 exit 0
+06:50:02 tp4_fp8 c=128 exit 0
+06:51:13 tp4_fp8 exams exit 0
+06:51:28 tp4_fp8 done
+06:53:39 tp2_fp8 server up
+06:54:08 tp2_fp8 c=1 exit 0
+06:54:35 tp2_fp8 c=8 exit 0
+06:55:01 tp2_fp8 c=32 exit 0
+06:55:33 tp2_fp8 c=128 exit 0
+06:55:49 tp2_fp8 done
+06:58:09 tp4_bf16_spec server up
+06:58:29 tp4_bf16_spec c=1 exit 0
+06:58:49 tp4_bf16_spec c=8 exit 0
+06:59:12 tp4_bf16_spec c=32 exit 0
+06:59:38 tp4_bf16_spec c=128 exit 0
+06:59:53 tp4_bf16_spec done
+06:59:53 bench batch done: tp4_bf16 tp4_fp8 tp2_fp8 tp4_bf16_spec
+09:23:26 rerun without prefix caching on GPUs 4-7
+09:24:36 tp4_bf16 server up
+09:25:03 tp4_bf16 c=1 exit 0
+09:25:28 tp4_bf16 c=8 exit 0
+09:26:02 tp4_bf16 c=32 exit 0
+09:26:34 tp4_bf16 c=128 exit 0
+09:26:50 tp4_bf16 done
+09:28:00 tp4_fp8 server up
+09:28:22 tp4_fp8 c=1 exit 0
+09:28:44 tp4_fp8 c=8 exit 0
+09:29:13 tp4_fp8 c=32 exit 0
+09:29:39 tp4_fp8 c=128 exit 0
+09:32:48 tp4_fp8 exams exit 0
+09:33:04 tp4_fp8 done
+09:34:14 tp2_fp8 server up
+09:34:43 tp2_fp8 c=1 exit 0
+09:35:12 tp2_fp8 c=8 exit 0
+09:35:53 tp2_fp8 c=32 exit 0
+09:36:30 tp2_fp8 c=128 exit 0
+09:36:46 tp2_fp8 done
+09:38:06 tp4_bf16_spec server up
+09:38:25 tp4_bf16_spec c=1 exit 0
+09:38:48 tp4_bf16_spec c=8 exit 0
+09:39:24 tp4_bf16_spec c=32 exit 0
+09:39:58 tp4_bf16_spec c=128 exit 0
+09:40:14 tp4_bf16_spec done
+09:40:14 bench batch done: tp4_bf16 tp4_fp8 tp2_fp8 tp4_bf16_spec
+18:52:12 tp8_bf16 server up
+18:52:35 tp8_bf16 c=1 exit 0
+18:52:56 tp8_bf16 c=8 exit 0
+18:53:22 tp8_bf16 c=32 exit 0
+18:53:46 tp8_bf16 c=128 exit 0
+18:54:01 tp8_bf16 done
+18:54:01 bench batch done: tp8_bf16
