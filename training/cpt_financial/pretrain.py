@@ -179,8 +179,10 @@ def train(model, pages, out_dir: str, max_steps: int = -1, ckpt_skip: int = 8,
         logging_steps=5, save_steps=save_interval(save_every, eval_every), save_total_limit=2, save_on_each_node=True,
         # the restart point with the best 10-K score is kept too, even if later ones got worse
         metric_for_best_model="eval_domain_loss" if eval_sets else None, greater_is_better=False,
-        # --bench: speed only, no restart points (a 90 GB save would sit inside the timing)
-        save_strategy="no" if bench else "steps", torch_compile=compile,
+        # --bench: speed only, no restart points (a 90 GB save would sit inside the timing);
+        # --save-every 0: none at all, not even the trainer's own one at the last update (a short
+        # run that can simply be rerun; that final ~90 GB save filled the disk on Dec 3)
+        save_strategy="no" if bench or save_every == 0 else "steps", torch_compile=compile,
         report_to="none" if bench else "mlflow")
     callbacks = [make_ckpt_skip_callback(ckpt_skip)] if ckpt_skip else []
     timer = make_step_timer() if bench else None
@@ -216,7 +218,7 @@ def main():
     ap.add_argument("--tokens-per-update", type=int, default=65_536, help="~16 pages of 4,096")
     ap.add_argument("--per-gpu", type=int, default=2, help="pages each GPU reads at once")
     ap.add_argument("--eval-every", type=int, default=250, help="updates between checks")
-    ap.add_argument("--save-every", type=int, help="updates between restart points (default: each check)")
+    ap.add_argument("--save-every", type=int, help="updates between restart points (default: each check; 0: none, not even at the end)")
     ap.add_argument("--bench", type=int, metavar="N", help="speed test: N updates, no checks/saves/model; "
                     "prints steady seconds per update, tokens/s and peak memory (bench.json)")
     ap.add_argument("--no-act-ckpt", action="store_true", help="--full: keep in-between values instead of recomputing")
