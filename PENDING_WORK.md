@@ -107,7 +107,7 @@ Expected: big system ~88-92% fair, distilled 8B ~85-88%; not 99% (gold-answer er
 
 ## B1. Housekeeping
 - ~~Rotate the Nebius service-account key~~ DONE 2026-12-04: new key created, the old one (partly printed on 2026-11-29) deleted.
-- `runs/` is untracked (MLOps and RAG GPU session logs): commit, ignore or delete.
+- ~~`runs/` is untracked (MLOps and RAG GPU session logs)~~ DONE 2026-12-04: ignored in `.gitignore`, kept on the Mac.
 - node0 (old tenant) disk is 99% full: candidates `~/cpt_merged` (15 GB), old trial files under `~/rl/`.
 
 ## B2. Finance QA model (`training/qlora_financial/README.md`, "What's next")
