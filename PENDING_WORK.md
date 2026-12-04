@@ -106,7 +106,7 @@ Expected: big system ~88-92% fair, distilled 8B ~85-88%; not 99% (gold-answer er
 # B. Backlog from earlier projects (not in the H100 plan unless chosen)
 
 ## B1. Housekeeping
-- Rotate the Nebius service-account key (part of it was printed to a chat session on 2026-11-29).
+- ~~Rotate the Nebius service-account key~~ DONE 2026-12-04: new key created, the old one (partly printed on 2026-11-29) deleted.
 - `runs/` is untracked (MLOps and RAG GPU session logs): commit, ignore or delete.
 - node0 (old tenant) disk is 99% full: candidates `~/cpt_merged` (15 GB), old trial files under `~/rl/`.
 
