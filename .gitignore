@@ -35,3 +35,6 @@ infra/terraform/tfplan
 
 # rag demo: the Qdrant index, downloaded filings and ticker list (rebuilt by rag/ingest.py)
 rag/data/
+
+# raw GPU-session logs (MLOps and RAG sessions, 26 MB); the READMEs hold the results
+runs/
