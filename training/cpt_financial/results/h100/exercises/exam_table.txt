@@ -1,0 +1,8 @@
+midE         all  82.3  ConvFinQA  88.6  FinQA  79.7  TAT-QA  78.5
+midE_s1      all  82.5  ConvFinQA  89.1  FinQA  80.2  TAT-QA  78.1
+midE_s2      all  82.5  ConvFinQA  88.5  FinQA  80.1  TAT-QA  78.9
+midP         all  82.6  ConvFinQA  88.9  FinQA  79.9  TAT-QA  78.7
+midP_s1      all  82.5  ConvFinQA  88.8  FinQA  79.5  TAT-QA  78.8
+midP_s2      all  82.5  ConvFinQA  88.7  FinQA  80.1  TAT-QA  78.5
+E: mean 82.45 sd 0.12
+P: mean 82.49 sd 0.06

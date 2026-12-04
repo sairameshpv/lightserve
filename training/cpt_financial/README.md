@@ -176,6 +176,83 @@ examples). Percent right; the ± is one standard error.
 Per-test results: `results/h100/forget/` (ARC and HellaSwag: `acc_norm`, as the leaderboard
 reports them); script `results/h100/scripts/forget.sh`.
 
+### Reading with worked exercises (last night): no help either
+
+**The question.** Plain reading didn't make a better question-answerer. Published work ("Adapting
+LLMs via Reading Comprehension", "Instruction Pre-Training", Cheng et al. 2023/2024) found that
+reading helps tasks once each page is followed by questions and answers about it. Would that work
+here?
+
+**How.**
+1. **Write exercises** (`exercises.py synth`). Llama-3.3-70B-Instruct (8-bit, two 4-GPU copies)
+   wrote up to 4 exercises for each of 40,000 library passages (~1,200 tokens, at least 6 amounts
+   that aren't years): up to 3 arithmetic ones in the fine-tune's step format, 1 answered by a
+   phrase or number copied from the passage. **37 minutes.**
+2. **Check every one** (`verify`). Arithmetic: every number in the steps is in the passage, the
+   calculator (`qlora_financial/calculator.py`) runs the steps, and its result matches the stated
+   answer within 1%. Copied answers: really in the passage. **99,075 of 160,503 kept (62%)**;
+   passages with at least 2 kept: 31,802 (92,334 exercises). Two trials of 200 passages found
+   what to fix first: the model copied the example numbers from its instructions, did arithmetic on
+   years, and wrote valid steps in forms the calculator didn't read ("divide X by Y", "$129
+   million"); keep rate 12% → 60%. A sample: `results/h100/exercises/exercises_sample200.jsonl`.
+3. **Read** (`pretrain.py --full`, all weights, 8 GPUs, 232 updates, ~14 min each). Three arms, the
+   same size (60.6M tokens: 42.4M of 10-K text, 18.2M of web text):
+   - **E**: the reader + the passages *with* their exercises;
+   - **P**: the reader + the *same passages plain* (topped up with other pages to the same size);
+   - **B**: the original model + the passages with exercises.
+4. **Fine-tune and sit the exams** as every other model here (v3 add-on; 3 / 3 / 2 runs).
+
+**Results** (official exams, fair checker + calculator):
+
+| | Runs | All | ConvFinQA | FinQA | TAT-QA | Our 1,404 |
+|---|---|---|---|---|---|---|
+| **E**: reader + pages with exercises | 3 | 82.45 ± 0.12 | 88.7 | 80.0 | 78.5 | 79.9 |
+| **P**: reader + the same pages plain | 3 | 82.49 ± 0.06 | 88.8 | 79.8 | 78.7 | 79.3 |
+| **B**: original + pages with exercises | 2 | 82.35 | 89.0 | 80.6 | 77.6 | 80.4 |
+| *Control / reader / 50-50 mix (above)* | 5 / 5 / 3 | 82.2 / 82.3 / 82.6 | | | | |
+
+- **The exercises made no difference.** Question by question, each E run against its P partner:
+  114/125, 128/128, 127/124 fixed/broken (p = 0.52, 1.00, 0.90). B against the control runs:
+  137/137, 110/127 (p = 1.00, 0.30).
+- **One small, consistent cost:** TAT-QA exact match (the papers' grader, with the calculator) is
+  1.6 points lower with exercises in all three pairs (E 71.5 vs. P 73.1). Possibly the copied-phrase
+  answers changing how text answers are written; not checked further.
+- **Reading scores and general knowledge** (perplexity on 10-K pages / WikiText; MMLU / ARC /
+  HellaSwag):
+
+  | | 10-K | WikiText | MMLU | ARC | HellaSwag |
+  |---|---|---|---|---|---|
+  | Reader (start of E, P) | 2.44 | 6.37 | 62.4 | 57.5 | 81.1 |
+  | E | 2.57 | 6.52 | 61.1 | 58.8 | 81.5 |
+  | P | 2.58 | 6.52 | 61.9 | 57.3 | 81.5 |
+  | Original (start of B) | 3.77 | 5.75 | 65.5 | 59.1 | 82.3 |
+  | B | 3.67 | 6.02 | 62.8 | 61.3 | 81.8 |
+
+  The short extra read **cost** a little everywhere: restarting at the full learning rate (2e-5)
+  jolts the weights, and 232 updates don't settle them (B lost 2.7 MMLU points after only 60M
+  tokens, as much as the 5B-token reader). E and P read 10-K text equally well, so the exercises
+  themselves are the only difference between them.
+
+**Reading it.** Three likely reasons, all pointing the same way as the plain reading:
+1. **No tables.** The library has only the prose of each report (tables were dropped when it was
+   built), so the exercises practised arithmetic on numbers in sentences; the exams are mostly
+   tables.
+2. **The fine-tune already teaches the skill.** v3 trains exactly "find the number, do the
+   arithmetic" on 34,000 real exam-style questions. Practice beforehand adds little to that.
+3. **Small.** 92k exercises (~4M tokens) in 60M tokens of reading; the published results read
+   billions of tokens this way, and measured models without a task fine-tune afterwards.
+
+**Technical details.** `exercises.py` (`synth`: vLLM, temperature 0.7, 600 tokens, 256 requests
+in flight; `build`: library-format token files, the plain arm topped up with other passages;
+`verify`, `parse` with `_tidy_steps`; 17 tests in `tests/test_exercises.py`). Reading: `pretrain.py
+--full --tokens 60569932 --tokens-per-update 262144 --per-gpu 4 --lr 2e-5 --warmup 30
+--eval-every 125 --save-every 0`. **A disk lesson:** the first E run finished training, then the
+trainer's own end-of-run restart point (~90 GB) filled the disk before the model was saved;
+`--save-every 0` now turns restart points off entirely, and the merged fine-tunes were tested and
+deleted 2 at a time. Results: `results/h100/exercises/` (counts, checks, exam table, paired tests,
+the queue log), `results/h100/exams/mid*`, `results/h100/forget/mid_*`; scripts `synth.sh`,
+`midrun.sh`, `mid.sh`, `midft.sh`.
+
 ### Training speed on 8× H100
 
 Full-model training of Llama-3-8B (fp32 master weights, bf16 compute, FSDP), 1M tokens per update,
@@ -567,6 +644,8 @@ python3 -m pytest training/cpt_financial/tests
 - `evaluate.py`: check-pile and WikiText loss, and the five fixed chat questions (`--model` for
   a merged model).
 - `merge.py`: folds the reading add-on into the model's weights, for the fine-tune on top.
+- `exercises.py`: library passages with worked exercises written by a big model and checked by
+  the calculator (see *Reading with worked exercises*); tests in `tests/test_exercises.py`.
 - `tests/test_pretrain.py`: the pages have the right length and content, the same seed gives the
   same pages, pages only come from the files given, and the page count of a partial last update;
   for the follow-up, the stop rule, the add-on size setting, and that check pages come only from

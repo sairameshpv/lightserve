@@ -1,0 +1,38 @@
+{
+ "model": "/home/ubuntu/models/mid_B",
+ "adapter": null,
+ "reading": [
+  {
+   "set": "check pile (10-K)",
+   "loss": 1.2996,
+   "perplexity": 3.668
+  },
+  {
+   "set": "WikiText-2 test",
+   "loss": 1.795,
+   "perplexity": 6.019
+  }
+ ],
+ "answers": [
+  {
+   "question": "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\nNet sales for fiscal 2019 increased",
+   "answer": " $1.1 billion, or 4.0%, to $29.1 billion, compared to fiscal 2018. The increase in net sales was primarily due to the acquisition of the remaining 50% interest in the joint venture in China, which contributed $1.0 billion in net sales, and the acquisition of the remaining 50% interest in the joint venture in India, which contributed $0.2 billion in net sales. The increase in net sales was partially offset by a decrease in net sales of $0.1 billion due to the divestiture of the Company's"
+  },
+  {
+   "question": "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+   "answer": " cash flows from operations, cash and cash equivalents, and our revolving credit facility. We believe that our cash flows from operations, cash and cash equivalents, and our revolving credit facility will be sufficient to meet our liquidity requirements for the foreseeable future. We have no material commitments for capital expenditures, and we do not anticipate any material capital expenditures in the foreseeable future.\nCash Flows from Operating Activities\nNet cash provided by operating activities was $1,000,000 for the year ended December 31, 2010, compared to $1,000,000 for the year ended December 31, "
+  },
+  {
+   "question": "Operating income differs from net income because",
+   "answer": " it excludes interest expense and income taxes. Operating income is a non-GAAP financial measure. We believe that operating income is a useful measure of our operating performance because it is a key component of our internal financial reporting and is used by management as a measure of our core operating results. Operating income is also used by analysts, investors and other interested parties to evaluate companies in our industry. Operating income is not a measure of financial performance under GAAP and should not be considered as an alternative to net income as an indicator of our operating performance. Operating income is not necessarily comparable to similarly titled measures of other companies"
+  },
+  {
+   "question": "The capital of Australia is",
+   "answer": " Canberra, which is located in the Australian Capital Territory. The ACT is a federal territory of Australia, which is located in the south-eastern part of the country. The ACT is surrounded by the state of New South Wales. The ACT is the smallest Australian state or territory, with an area of 2,400 square kilometres. The ACT is the second most populous Australian state or territory, with a population of 410,000 people. The ACT is the most densely populated Australian state or territory, with a population density of 170 people per square kilometre. The ACT is the second most populous"
+  },
+  {
+   "question": "Three tips for a job interview:\n1.",
+   "answer": " Be prepared. Know the company, know the job, know yourself.\n2. Be professional. Dress appropriately, be on time, be polite.\n3. Be confident. Believe in yourself, be positive, be enthusiastic.\nThe job interview is a two-way street. It is an opportunity for the employer to get to know you and for you to get to know the employer. The employer is looking for someone who is a good fit for the job and the company. You are looking for a job that is a good fit for you. The job interview is a chance to make a good impression and to"
+  }
+ ]
+}

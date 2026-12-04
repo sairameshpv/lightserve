@@ -1,0 +1,38 @@
+{
+ "model": "/home/ubuntu/models/mid_E",
+ "adapter": null,
+ "reading": [
+  {
+   "set": "check pile (10-K)",
+   "loss": 0.9453,
+   "perplexity": 2.574
+  },
+  {
+   "set": "WikiText-2 test",
+   "loss": 1.8749,
+   "perplexity": 6.52
+  }
+ ],
+ "answers": [
+  {
+   "question": "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\nNet sales for fiscal 2019 increased",
+   "answer": " 2.0% to $1,270.0 million from $1,246.0 million in fiscal 2018. The increase in net sales was primarily due to an increase in sales of our branded products, partially offset by a decrease in sales of our private label products. The increase in sales of our branded products was primarily due to an increase in sales of our branded products in the U.S. and Canada, partially offset by a decrease in sales of our branded products in Europe. The decrease in sales of our private label products was primarily due to a decrease in sales of our private"
+  },
+  {
+   "question": "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+   "answer": " cash and cash equivalents, cash flows from operations, and borrowings under our revolving credit facility. Our principal uses of cash include working capital, capital expenditures, debt service, and acquisitions. We believe that our cash and cash equivalents, cash flows from operations, and borrowings under our revolving credit facility will be sufficient to meet our working capital, capital expenditure, debt service, and acquisition requirements for the foreseeable future.\nCash Flows\nThe following table summarizes our cash flows for the years ended December 31, 2014, 2013, and 2012 (in thousands):\nOperating Activities\n"
+  },
+  {
+   "question": "Operating income differs from net income because",
+   "answer": " it excludes interest expense, interest income, income taxes, and other income and expense. Operating income is used by management to measure the performance of the Company\u2019s operations. Operating income is not a measure of financial performance under generally accepted accounting principles. Operating income should not be considered in isolation or as a substitute for net income, operating income, or cash flow from operating activities, which have been prepared in accordance with generally accepted accounting principles or as a measure of the Company\u2019s profitability or liquidity. The following table reconciles net income to operating income for the years ended December 31, 2005, "
+  },
+  {
+   "question": "The capital of Australia is",
+   "answer": " Canberra, which is located in the Australian Capital Territory. The Australian Capital Territory is located in the southeast of Australia, and is surrounded by the states of New South Wales and Victoria. The Australian Capital Territory is the smallest Australian state, and is the second most populous state in Australia, after New South Wales.\nThe Australian Capital Territory is located in the southeast of Australia, and is surrounded by the states of New South Wales and Victoria. The Australian Capital Territory is the smallest Australian state, and is the second most populous state in Australia, after New South Wales. The Australian Capital Territory is located in the southeast"
+  },
+  {
+   "question": "Three tips for a job interview:\n1.",
+   "answer": " Be on time. If you are late, you are showing that you are not serious about the job.\n2. Be prepared. Know the company, know the job, know the people you will be meeting with, and know what you want to say.\n3. Be yourself. If you are not yourself, you will not be able to do the job. If you are not yourself, you will not be able to do the job. If you are not yourself, you will not be able to do the job. If you are not yourself, you will not be able to do the job."
+  }
+ ]
+}

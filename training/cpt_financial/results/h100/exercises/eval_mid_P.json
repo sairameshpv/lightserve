@@ -1,0 +1,38 @@
+{
+ "model": "/home/ubuntu/models/mid_P",
+ "adapter": null,
+ "reading": [
+  {
+   "set": "check pile (10-K)",
+   "loss": 0.9483,
+   "perplexity": 2.581
+  },
+  {
+   "set": "WikiText-2 test",
+   "loss": 1.8749,
+   "perplexity": 6.52
+  }
+ ],
+ "answers": [
+  {
+   "question": "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations\n\nOverview\n\nNet sales for fiscal 2019 increased",
+   "answer": " 4.3% to $1,034.0 million from $991.0 million in fiscal 2018. The increase in net sales was primarily due to an increase in sales of our products to our existing customers, as well as the addition of new customers. The increase in net sales was partially offset by a decrease in sales of our products to our existing customers in the Asia Pacific region. The increase in net sales was also partially offset by a decrease in sales of our products to our existing customers in the Americas region. The increase in net sales was also partially offset by a decrease in"
+  },
+  {
+   "question": "Liquidity and Capital Resources\n\nOur principal sources of liquidity are",
+   "answer": " cash and cash equivalents, short-term investments, and cash generated from operations. We believe that our existing cash and cash equivalents, short-term investments, and cash generated from operations will be sufficient to meet our anticipated cash needs for at least the next 12 months. Our future capital requirements will depend on many factors, including our rate of revenue growth, the timing and extent of spending to support development efforts, the expansion of sales and marketing activities, the development of new or enhanced services, the introduction of new solutions and the costs to establish additional distribution channels. Although we are currently not a party to any agreement"
+  },
+  {
+   "question": "Operating income differs from net income because",
+   "answer": " it excludes interest expense, interest income, income taxes, and other income and expense items. Operating income is used to indicate the financial performance of our segments and is the primary measure used by our chief operating decision maker to evaluate segment operating performance and to decide how to allocate resources to segments. We believe that operating income is useful to investors because it provides a measure of our core profitability before consideration of our financing decisions and income taxes.\nThe following table presents a reconciliation of our operating income to our net income for the years ended December 31, 2014, 2013, and 2012:\n"
+  },
+  {
+   "question": "The capital of Australia is",
+   "answer": " Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney. The capital of Australia is Canberra, but the largest city is Sydney"
+  },
+  {
+   "question": "Three tips for a job interview:\n1.",
+   "answer": " Be on time. If you are late, you are not showing respect for the interviewer. If you are late, you are not showing respect for the interviewer. If you are late, you are not showing respect for the interviewer. If you are late, you are not showing respect for the interviewer. If you are late, you are not showing respect for the interviewer. If you are late, you are not showing respect for the interviewer. If you are late, you are not showing respect for the interviewer. If you are late, you are not showing respect for the interviewer. If you are late"
+  }
+ ]
+}

@@ -38,3 +38,11 @@ kd_mix50 {"FinQA": {"n": 1147, "exec": 32.7, "exec_calc": 78.2}, "ConvFinQA": {"
 kd_mix50_s1 {"FinQA": {"n": 1147, "exec": 33.0, "exec_calc": 77.2}, "ConvFinQA": {"n": 1490, "exec": 69.8, "exec_calc": 88.3}, "TAT-QA": {"n": 1663, "em": 59.2, "f1": 68.4, "em_calc": 73.2, "f1_calc": 82.5}}
 kd_mix50_s2 {"FinQA": {"n": 1147, "exec": 33.1, "exec_calc": 78.4}, "ConvFinQA": {"n": 1490, "exec": 69.9, "exec_calc": 88.3}, "TAT-QA": {"n": 1663, "em": 58.9, "f1": 68.0, "em_calc": 74.3, "f1_calc": 83.4}}
 llama70b_v3_fp8 {"FinQA": {"n": 1147, "exec": 44.1, "exec_calc": 80.7}, "ConvFinQA": {"n": 1490, "exec": 77.0, "exec_calc": 91.1}, "TAT-QA": {"n": 1663, "em": 66.3, "f1": 75.6, "em_calc": 75.0, "f1_calc": 84.3}}
+midE {"FinQA": {"n": 1147, "exec": 33.0, "exec_calc": 77.5}, "ConvFinQA": {"n": 1490, "exec": 68.3, "exec_calc": 87.7}, "TAT-QA": {"n": 1663, "em": 56.0, "f1": 65.0, "em_calc": 71.7, "f1_calc": 80.6}}
+midE_s1 {"FinQA": {"n": 1147, "exec": 32.6, "exec_calc": 78.3}, "ConvFinQA": {"n": 1490, "exec": 68.9, "exec_calc": 88.5}, "TAT-QA": {"n": 1663, "em": 55.4, "f1": 64.6, "em_calc": 70.3, "f1_calc": 79.5}}
+midE_s2 {"FinQA": {"n": 1147, "exec": 32.7, "exec_calc": 77.9}, "ConvFinQA": {"n": 1490, "exec": 69.7, "exec_calc": 87.7}, "TAT-QA": {"n": 1663, "em": 56.9, "f1": 66.1, "em_calc": 72.5, "f1_calc": 81.7}}
+midP {"FinQA": {"n": 1147, "exec": 32.0, "exec_calc": 78.1}, "ConvFinQA": {"n": 1490, "exec": 69.8, "exec_calc": 88.5}, "TAT-QA": {"n": 1663, "em": 57.2, "f1": 66.2, "em_calc": 73.2, "f1_calc": 82.2}}
+midP_s1 {"FinQA": {"n": 1147, "exec": 32.4, "exec_calc": 77.6}, "ConvFinQA": {"n": 1490, "exec": 68.4, "exec_calc": 88.2}, "TAT-QA": {"n": 1663, "em": 57.5, "f1": 66.5, "em_calc": 73.0, "f1_calc": 82.0}}
+midP_s2 {"FinQA": {"n": 1147, "exec": 33.4, "exec_calc": 78.2}, "ConvFinQA": {"n": 1490, "exec": 68.5, "exec_calc": 87.7}, "TAT-QA": {"n": 1663, "em": 56.9, "f1": 66.3, "em_calc": 73.2, "f1_calc": 82.6}}
+midB {"FinQA": {"n": 1147, "exec": 35.5, "exec_calc": 78.6}, "ConvFinQA": {"n": 1490, "exec": 69.7, "exec_calc": 88.1}, "TAT-QA": {"n": 1663, "em": 57.3, "f1": 66.7, "em_calc": 71.6, "f1_calc": 81.0}}
+midB_s1 {"FinQA": {"n": 1147, "exec": 33.6, "exec_calc": 78.5}, "ConvFinQA": {"n": 1490, "exec": 68.9, "exec_calc": 87.9}, "TAT-QA": {"n": 1663, "em": 54.5, "f1": 63.7, "em_calc": 69.8, "f1_calc": 79.0}}

@@ -1,0 +1,41 @@
+19:47:15 synth servers up
+19:47:40 synth trial exit 0 ( 25 s): 200/200 passages, exercises kept 99/825
+19:49:03 synth servers up
+19:49:26 synth trial2 exit 0 ( 23 s): 200/200 passages, exercises kept 266/804
+19:55:33 synth servers up
+20:32:49 synth exercises exit 0 ( 2236 s): 40000/40000 passages, exercises kept 99075/160503
+20:33:19 synth servers stopped
+20:36:40 build exit 0: {"passages": 31802, "exercises": 92334, "E_tokens": 42398953, "P_tokens": 42400026, "general_tokens": 18170979}
+20:55:08 read E exit 1 (60569932 tokens): 
+21:08:15 relaunch after disk-full at the end of read E: --save-every 0 (no trainer save), exams 2 at a time
+21:23:24 read E exit 0 (60569932 tokens): {"updates": 232, "resumed_from": 0, "stopped_early": false, "tokens": 60567552, "seconds": 845.2, "tokens_per_s": 71657, "peak_gib": 55.0} last losses: [1.233894443511963, 1.2912418365478515, 1.193112
+21:23:41 bf16 copy E: /home/ubuntu/mid/runs/mid_E/model + no adapter -> /home/ubuntu/models/mid_E (bf16); stop tokens 128001
+21:38:47 read P exit 0 (60571005 tokens): {"updates": 232, "resumed_from": 0, "stopped_early": false, "tokens": 60567552, "seconds": 844.2, "tokens_per_s": 71747, "peak_gib": 55.0} last losses: [1.2708498001098634, 1.3350045204162597, 1.23682
+21:40:32 bf16 copy P: /home/ubuntu/mid/runs/mid_P/model + no adapter -> /home/ubuntu/models/mid_P (bf16); stop tokens 128001
+21:55:41 read B exit 0 (60569932 tokens): {"updates": 232, "resumed_from": 0, "stopped_early": false, "tokens": 60567552, "seconds": 843.0, "tokens_per_s": 71849, "peak_gib": 55.0} last losses: [1.484339714050293, 1.5428738594055176, 1.465170
+21:57:02 bf16 copy B: /home/ubuntu/mid/runs/mid_B/model + no adapter -> /home/ubuntu/models/mid_B (bf16); stop tokens 128001
+21:58:45 checks: E perplexity": 2.574 perplexity": 6.52  | P perplexity": 2.581 perplexity": 6.52  | B perplexity": 3.668 perplexity": 6.019  | 
+21:58:45 mid done
+22:05:15 fine-tunes started: midE midE_s1 midE_s2 midP midP_s1 midP_s2 midB midB_s1
+00:27:32 fine-tunes done: midE 0 midE_s1 0 midE_s2 0 midP 0 midP_s1 0 midP_s2 0 midB 0 midB_s1 0 (tracebacks)
+00:28:03 merge midE: /home/ubuntu/models/mid_E + /home/ubuntu/sft/midE/adapter -> /home/ubuntu/models
+00:29:33 merge midE_s1: /home/ubuntu/models/mid_E + /home/ubuntu/sft/midE_s1/adapter -> /home/ubuntu/mod
+00:32:14 exams midE exit 0
+00:32:16 exams midE_s1 exit 0
+00:33:11 merge midE_s2: /home/ubuntu/models/mid_E + /home/ubuntu/sft/midE_s2/adapter -> /home/ubuntu/mod
+00:34:20 merge midP: /home/ubuntu/models/mid_P + /home/ubuntu/sft/midP/adapter -> /home/ubuntu/models
+00:37:22 exams midP exit 0
+00:37:23 exams midE_s2 exit 0
+00:38:25 merge midP_s1: /home/ubuntu/models/mid_P + /home/ubuntu/sft/midP_s1/adapter -> /home/ubuntu/mod
+00:39:40 merge midP_s2: /home/ubuntu/models/mid_P + /home/ubuntu/sft/midP_s2/adapter -> /home/ubuntu/mod
+00:42:23 exams midP_s2 exit 0
+00:42:24 exams midP_s1 exit 0
+00:43:22 merge midB: /home/ubuntu/models/mid_B + /home/ubuntu/sft/midB/adapter -> /home/ubuntu/models
+00:44:49 merge midB_s1: /home/ubuntu/models/mid_B + /home/ubuntu/sft/midB_s1/adapter -> /home/ubuntu/mod
+00:47:28 exams midB_s1 exit 0
+00:47:29 exams midB exit 0
+00:47:52 exams done
+01:30:56 forget mid_B done
+01:31:09 forget mid_P done
+01:31:22 forget mid_E done
+01:31:22 midft done

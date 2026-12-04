@@ -1,0 +1,6 @@
+midE         vs midP      fixed +114 broke -125 p=0.518 (n=4300)
+midE_s1      vs midP_s1   fixed +128 broke -128 p=1.000 (n=4300)
+midE_s2      vs midP_s2   fixed +127 broke -124 p=0.900 (n=4300)
+midB         vs control   fixed +137 broke -137 p=1.000 (n=4300)
+midB_s1      vs control_s1 fixed +110 broke -127 p=0.299 (n=4300)
+pooled (not independent questions; indicative only): +616 -641 p=0.4985
