@@ -190,7 +190,7 @@ Good first items: 20 (probe fix, already diagnosed) and 136 (cost of the current
 
 ## G. Small GPU jobs and fusion (166–185)
 - [ ] 166. [GPU] Count kernels per decoder layer today; set a fused target.
-- [ ] 167. [GPU] Wire the fused residual+RMSNorm kernel into `minimal_llama`.
+- [ ] 167. [GPU] Measure the fused residual+RMSNorm kernel's speed-up inside the full model (already wired in) vs the unfused version.
 - [ ] 168. [GPU] SiLU-and-multiply (SwiGLU) as one kernel or a GEMM epilogue.
 - [ ] 169. [GPU] One RoPE kernel for Q and K.
 - [ ] 170. [GPU] RoPE fused with the KV-cache write.
