@@ -23,7 +23,7 @@ kernels in `TRITON_INTERPRET=1` mode (slow, on the CPU) to check correctness; ti
 - [ ] T7. [GPU] ncu on that kernel (items 59–63) and a short "% of ideal" report (item 143).
 - [ ] T8. [Mac] Explain one kernel out loud in 10 minutes without notes (interview rehearsal).
 
-## Interview readiness (R1–R8, alongside the list)
+## Interview readiness (R1–R9, alongside the list)
 Covers what the GPU-focused list misses: cycle-level optimization on a non-GPU machine, reasoning
 about any chip, and explaining results live. Do the take-home in its own repo, not in lightserve.
 - [ ] R1. [Mac] Clone Anthropic's public take-home (`anthropics/original_performance_takehome`); read the simulator and run the tests.
@@ -34,6 +34,7 @@ about any chip, and explaining results live. Do the take-home in its own repo, n
 - [ ] R6. [Mac] Scale habit: for one result a week, one paragraph on what changes at 1,000 chips.
 - [ ] R7. [Mac] Weekly: explain one README result out loud in 5 minutes.
 - [ ] R8. [Mac] Timed practice: a 60-minute coding or optimization problem, solved without help.
+- [ ] R9. [Mac] Open-source contributions: read vLLM's and SGLang's contributing guides; pick one "good first issue" or a small fix/benchmark found while doing this list; get one pull request merged, then aim for one a month.
 
 ## A. Measurement habits (1–25)
 - [ ] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread.
