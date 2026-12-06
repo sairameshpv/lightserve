@@ -23,6 +23,18 @@ kernels in `TRITON_INTERPRET=1` mode (slow, on the CPU) to check correctness; ti
 - [ ] T7. [GPU] ncu on that kernel (items 59–63) and a short "% of ideal" report (item 143).
 - [ ] T8. [Mac] Explain one kernel out loud in 10 minutes without notes (interview rehearsal).
 
+## Interview readiness (R1–R8, alongside the list)
+Covers what the GPU-focused list misses: cycle-level optimization on a non-GPU machine, reasoning
+about any chip, and explaining results live. Do the take-home in its own repo, not in lightserve.
+- [ ] R1. [Mac] Clone Anthropic's public take-home (`anthropics/original_performance_takehome`); read the simulator and run the tests.
+- [ ] R2. [Mac] Write a cost model of the starter kernel: where do the 147,734 baseline cycles go?
+- [ ] R3. [Mac] One optimization per day (vectorize, reorder, pack instructions); log cycles before and after, with a prediction.
+- [ ] R4. [Mac] Write up the take-home: each step's prediction vs measured cycles.
+- [ ] R5. [Mac] "Any chip" habit: for one syllabus item a week, one paragraph on how it changes on a chip with no shared memory or a wider vector unit.
+- [ ] R6. [Mac] Scale habit: for one result a week, one paragraph on what changes at 1,000 chips.
+- [ ] R7. [Mac] Weekly: explain one README result out loud in 5 minutes.
+- [ ] R8. [Mac] Timed practice: a 60-minute coding or optimization problem, solved without help.
+
 ## A. Measurement habits (1–25)
 - [ ] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread.
 - [ ] 2. [Mac] Record the environment with each result: driver, CUDA, torch and Triton versions, git commit, GPU clocks.
