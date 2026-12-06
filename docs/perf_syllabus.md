@@ -11,6 +11,18 @@ Tick an item (`[x]`) in the same commit that does it, with a link to the result.
 **Suggested order:** A → B → C → F (decode kernel) → I → J → G → D → H → L → the rest.
 Good first items: 20 (probe fix, already diagnosed) and 136 (cost of the current decode path).
 
+## Triton learning path (T1–T8, about 6–8 weeks, runs alongside the list)
+Goal: write, explain and tune a kernel live, not just have kernels in the repo. On the Mac, run
+kernels in `TRITON_INTERPRET=1` mode (slow, on the CPU) to check correctness; time them on a GPU.
+- [ ] T1. [Mac] Official tutorials, typed out by hand: vector add, fused softmax, matmul.
+- [ ] T2. [Mac] Rebuild `kernels/fused_rmsnorm_residual.py` from a blank file; diff against the original.
+- [ ] T3. [Mac] Rebuild `kernels/tiled_matmul.py` from a blank file; explain every tile and pointer.
+- [ ] T4. [Mac] Annotate `kernels/flash_attention.py` line by line; draw how one tile moves through memory.
+- [ ] T5. [GPU] Time T2/T3 against the originals and against PyTorch; explain any difference.
+- [ ] T6. [Mac] Write the paged decode attention kernel yourself (item 138), tests first (items 153–154).
+- [ ] T7. [GPU] ncu on that kernel (items 59–63) and a short "% of ideal" report (item 143).
+- [ ] T8. [Mac] Explain one kernel out loud in 10 minutes without notes (interview rehearsal).
+
 ## A. Measurement habits (1–25)
 - [ ] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread.
 - [ ] 2. [Mac] Record the environment with each result: driver, CUDA, torch and Triton versions, git commit, GPU clocks.
