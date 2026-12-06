@@ -1,0 +1,446 @@
+# Performance engineering syllabus for lightserve (400 items)
+
+A practice list: each item is one small, real exercise in this repo, from "does my stopwatch work"
+down to GPU instructions and back up to cost per million tokens. The habit loop for every item:
+**predict → measure → explain the gap → change one thing → measure again**.
+
+**Tags:** **[Mac]** = no GPU needed (good for a daily commit). **[GPU]** = needs a Nebius
+session; batch several that share a setup, keep each session under 1 hour.
+Tick an item (`[x]`) in the same commit that does it, with a link to the result.
+
+**Suggested order:** A → B → C → F (decode kernel) → I → J → G → D → H → L → the rest.
+Good first items: 20 (probe fix, already diagnosed) and 136 (cost of the current decode path).
+
+## A. Measurement habits (1–25)
+- [ ] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread.
+- [ ] 2. [Mac] Record the environment with each result: driver, CUDA, torch and Triton versions, git commit, GPU clocks.
+- [ ] 3. [GPU] Measure run-to-run noise: same benchmark 10 times, coefficient of variation.
+- [ ] 4. [Mac] "Minimum detectable effect" calculation: which changes are too small to see.
+- [ ] 5. [Mac] Write the prediction down before each run (a field in the results JSON).
+- [ ] 6. [GPU] CUDA-event timing vs `time.perf_counter`: explain the difference.
+- [ ] 7. [GPU] Show the error from timing without `torch.cuda.synchronize()`.
+- [ ] 8. [GPU] Measure warm-up cost: Triton compile and autotune on first call.
+- [ ] 9. [GPU] Lock GPU clocks (`nvidia-smi -lgc`): how much does noise drop?
+- [ ] 10. [GPU] Record temperature and power over a 10-minute run; look for thermal throttling.
+- [ ] 11. [Mac] Report p50/p90/p99, never only averages; note why averages hide tail delays.
+- [ ] 12. [Mac] Bootstrap confidence intervals for latency percentiles.
+- [ ] 13. [Mac] Paired comparisons: interleave A and B runs (ABAB) to cancel drift.
+- [ ] 14. [Mac] A "how to read this benchmark" note for one existing README.
+- [ ] 15. [GPU] Profiler overhead: same run with and without torch.profiler and nsys.
+- [ ] 16. [Mac] Results register: one CSV row per experiment (prediction, result, right or wrong).
+- [ ] 17. [Mac] Separate cold-start from steady-state numbers in every report.
+- [ ] 18. [GPU] Noisy-neighbour effect on one shared node (re-analyse the VM-2 data first).
+- [ ] 19. [Mac] Rule: no claim without the command and its output next to it.
+- [ ] 20. [Mac] Fix the probe-design flaw in `profile_train.py` (probe step count tied to sample size).
+- [ ] 21. [Mac] A "known-good baseline" that can be re-checked in 5 minutes on any new node.
+- [ ] 22. [GPU] Pre-session sanity microbenchmark (matmul TFLOPS, memory GB/s) to catch a bad node.
+- [ ] 23. [Mac] Template for writing up negative results (like the int8 KV cache).
+- [ ] 24. [Mac] Naming and storage scheme for traces.
+- [ ] 25. [Mac] "Speed of light first" checklist: compute the ideal before profiling.
+
+## B. Knowing the hardware (26–50)
+- [ ] 26. [Mac] L40S spec sheet in your notes from the official datasheet: SMs, bandwidth, L2, TFLOPS per precision.
+- [ ] 27. [GPU] Real memory bandwidth (copy kernel) vs datasheet.
+- [ ] 28. [GPU] Real bf16 matmul TFLOPS (large cuBLAS GEMM) vs datasheet.
+- [ ] 29. [GPU] FP8 matmul TFLOPS on Ada.
+- [ ] 30. [GPU] L2 bandwidth with a working set below and above the L2 size.
+- [ ] 31. [GPU] Shared-memory bandwidth and bank-conflict cost (small Triton kernel).
+- [ ] 32. [GPU] Kernel launch latency: empty kernel 10,000 times.
+- [ ] 33. [GPU] Host-to-device copy speed: pinned vs pageable memory.
+- [ ] 34. [GPU] PCIe bandwidth in both directions at once.
+- [ ] 35. [GPU] `cudaMalloc` cost vs the PyTorch caching allocator.
+- [ ] 36. [Mac] Draw the L40S roofline: fp32, bf16, fp8 ceilings and the bandwidth slope.
+- [ ] 37. [Mac] Ridge point (FLOPs per byte) for each precision.
+- [ ] 38. [GPU] Clock behaviour under load (boost vs base) and power-cap effects.
+- [ ] 39. [Mac] Ada SM layout: warps, schedulers, register file, max threads, occupancy limits.
+- [ ] 40. [Mac] L40S vs H100 (use the H100 run notes): HBM, TMA, wgmma, NVLink.
+- [ ] 41. [GPU] GPU↔GPU path on a 2-GPU node: `nvidia-smi topo -m`, P2P bandwidth test.
+- [ ] 42. [GPU] Node-to-node bandwidth (1.46 GB/s measured before): explain why it is low.
+- [ ] 43. [Mac] Which operations use tensor cores and which use CUDA cores.
+- [ ] 44. [GPU] Atomic-add throughput (matters for split-K).
+- [ ] 45. [GPU] fp32 vs bf16 accumulation cost.
+- [ ] 46. [Mac] How ECC memory changes effective bandwidth.
+- [ ] 47. [GPU] DCGM profiling metrics by hand: SM active, tensor active, DRAM active.
+- [ ] 48. [Mac] Map each DCGM metric to its ncu metric.
+- [ ] 49. [GPU] MIG or MPS if available (otherwise note: unsupported on L40S).
+- [ ] 50. [Mac] One-page hardware cheat sheets for L40S and H100.
+
+## C. Profiling tools (51–85)
+- [ ] 51. [GPU] nsys timeline of one lightserve decode step; label every gap.
+- [ ] 52. [GPU] NVTX ranges in the engine: schedule / prepare inputs / forward / sample / postprocess.
+- [ ] 53. [Mac] Per-layer NVTX ranges behind a flag.
+- [ ] 54. [GPU] nsys `--cuda-graph-trace=node` once CUDA graphs exist.
+- [ ] 55. [GPU] nsys stats reports (`cuda_gpu_kern_sum`, `cuda_api_sum`): kernel table without the GUI.
+- [ ] 56. [GPU] torch.profiler with `record_shapes` and `with_stack`: which Python line launches each kernel.
+- [ ] 57. [GPU] torch.profiler memory timeline: allocation peaks per step.
+- [ ] 58. [GPU] CUDA memory snapshot (`torch.cuda.memory._record_memory_history`) in the memory viz tool.
+- [ ] 59. [GPU] ncu full set on one FlashAttention kernel; read every section once.
+- [ ] 60. [GPU] ncu Speed-of-Light section for each top-5 kernel, as a README table.
+- [ ] 61. [GPU] ncu memory workload analysis: L1/L2/DRAM hit rates.
+- [ ] 62. [GPU] ncu warp-state stats: why warps stall.
+- [ ] 63. [GPU] ncu source view: map stalls to SASS lines and to Triton source.
+- [ ] 64. [GPU] ncu roofline chart vs your hand-drawn roofline.
+- [ ] 65. [GPU] ncu baseline comparison (import two reports, diff).
+- [ ] 66. [GPU] ncu replay modes (kernel vs application) and their overhead.
+- [ ] 67. [Mac] Script to dump Triton IR, PTX and SASS for a kernel.
+- [ ] 68. [Mac] Read the PTX of the RMSNorm kernel: find the vectorized loads.
+- [ ] 69. [GPU] Read the SASS of the matmul: find the tensor-core (HMMA) instructions.
+- [ ] 70. [GPU] py-spy flame graph of the engine process under load.
+- [ ] 71. [GPU] py-spy dump of a hung engine (practise on the drain hang).
+- [ ] 72. [Mac] cProfile of the scheduler on a fake 500-request trace.
+- [ ] 73. [GPU] `perf` on the host: CPU cycles and context switches during serving.
+- [ ] 74. [GPU] `strace -c` on the server: syscalls per request.
+- [ ] 75. [GPU] `nvidia-smi dmon` alongside a benchmark: SM%, memory%, power.
+- [ ] 76. [GPU] Compute Sanitizer (memcheck, racecheck) on the Triton kernels.
+- [ ] 77. [GPU] `TORCH_LOGS` for recompiles and graph breaks once torch.compile is used.
+- [ ] 78. [Mac] Trace-to-category-table parser for inference (reuse the training one).
+- [ ] 79. [GPU] Perfetto SQL queries on a trace (e.g. total idle time between kernels).
+- [ ] 80. [GPU] Triton `proton` profiler for per-kernel and per-region timing.
+- [ ] 81. [GPU] Continuous low-rate CUPTI profiling in a running server.
+- [ ] 82. [Mac] "First 15 minutes with a new trace" checklist.
+- [ ] 83. [GPU] nsys trace of the same workload on vLLM, saved as a reference.
+- [ ] 84. [Mac] Practice: from a trace alone, guess batch size and sequence length.
+- [ ] 85. [Mac] Practice: one trace → the 3 sentences you would tell a manager.
+
+## D. Matrix multiply (GEMM) (86–115)
+- [ ] 86. [Mac] Every GEMM shape (M, N, K) in one Llama-3-8B decode step and one prefill step.
+- [ ] 87. [Mac] FLOPs and bytes per shape: which are memory-bound at batch 1, 8, 64, 256?
+- [ ] 88. [GPU] cuBLAS on each shape, % of peak.
+- [ ] 89. [GPU] Triton `tiled_matmul` on each shape vs cuBLAS.
+- [ ] 90. [GPU] Tile-size sweep (BLOCK_M/N/K) for M=1..16 decode shapes.
+- [ ] 91. [GPU] `num_warps` and `num_stages` sweep; occupancy changes in ncu.
+- [ ] 92. [GPU] Grouped/swizzled tile ordering; L2 hit-rate change.
+- [ ] 93. [GPU] Split-K for small M: when does it win?
+- [ ] 94. [GPU] Stream-K (simplified version).
+- [ ] 95. [GPU] Extend fused_bias_relu to a SiLU-and-multiply epilogue.
+- [ ] 96. [GPU] Fused QKV projection (one GEMM, concatenated weights).
+- [ ] 97. [GPU] Fused gate+up projection.
+- [ ] 98. [GPU] Persistent GEMM (one CTA per SM looping over tiles).
+- [ ] 99. [GPU] Runtime autotune vs pre-tuned table: startup cost.
+- [ ] 100. [Mac] Persist the autotune cache across runs, keyed by shape bucket.
+- [ ] 101. [GPU] fp32 vs bf16 accumulate: accuracy and speed.
+- [ ] 102. [GPU] FP8 GEMM (e4m3) with a per-tensor scale.
+- [ ] 103. [GPU] FP8 GEMM with per-channel / per-token scales.
+- [ ] 104. [GPU] W4A16 GEMM: dequantize inside the kernel (simplified Marlin idea).
+- [ ] 105. [GPU] W8A16 GEMM.
+- [ ] 106. [GPU] cuBLASLt heuristic vs exhaustive algorithm search.
+- [ ] 107. [GPU] GEMM speed with weights cold vs warm in L2.
+- [ ] 108. [GPU] GEMV-specialised kernel for M=1 vs GEMM tiles.
+- [ ] 109. [GPU] LM-head GEMM (128k vocab) measured on its own.
+- [ ] 110. [GPU] LM head only on each sequence's last token; saving in prefill.
+- [ ] 111. [Mac] Unit tests for every GEMM variant vs torch.matmul, tolerance per dtype.
+- [ ] 112. [GPU] Build one CUTLASS example for one shape; compare with Triton.
+- [ ] 113. [Mac] Annotate the Triton matmul tutorial: what each line does in hardware.
+- [ ] 114. [GPU] Measure the batch size where decode flips from memory-bound to compute-bound.
+- [ ] 115. [Mac] Reference page: "GEMM shapes of an 8B model".
+
+## E. Prefill attention (116–135)
+- [ ] 116. [GPU] ncu on FlashAttention forward: occupancy, registers per thread, spills.
+- [ ] 117. [GPU] BLOCK_M / BLOCK_N sweep for head_dim 128.
+- [ ] 118. [GPU] Causal early exit: skipped fraction vs theory (~50%).
+- [ ] 119. [GPU] exp2 with folded log2(e) scaling instead of exp.
+- [ ] 120. [GPU] Delayed rescale (skip when the running max barely changes; FA-3 idea).
+- [ ] 121. [GPU] Software-pipelined K/V loads (`num_stages`).
+- [ ] 122. [GPU] GQA-aware prefill: one K/V load shared by a query-head group, no repeat_kv.
+- [ ] 123. [GPU] Varlen (ragged) prefill: many requests in one launch with cu_seqlens.
+- [ ] 124. [GPU] Long-context prefill (8k, 32k): does % of peak hold?
+- [ ] 125. [GPU] vs FlashAttention-2 and PyTorch SDPA flash backend, same shapes.
+- [ ] 126. [GPU] vs FlashInfer prefill, same shapes.
+- [ ] 127. [Mac] FLOP formula for causal attention, used in a %-of-peak report.
+- [ ] 128. [GPU] RoPE fused into the attention kernel's Q/K load.
+- [ ] 129. [GPU] Sliding-window attention support (exercise).
+- [ ] 130. [GPU] FP8 attention forward (QK in FP8, PV in bf16) with an accuracy check.
+- [ ] 131. [GPU] Same ncu treatment for the backward kernel.
+- [ ] 132. [GPU] Deterministic vs non-deterministic backward: cost.
+- [ ] 133. [Mac] Numerical-stability tests (large logits, fully masked rows).
+- [ ] 134. [GPU] Attention vs GEMM time share as context grows (cross-over point).
+- [ ] 135. [Mac] "Attention cost model" page: when attention dominates.
+
+## F. Decode attention and the paged KV cache (136–165)
+- [ ] 136. [Mac] Cost model of the current decode path (`model/model_runner.py` `_attention`: pad Q, gather, repeat_kv, 3 contiguous copies).
+- [ ] 137. [GPU] Baseline curve: decode time vs context length (512 to 8k).
+- [ ] 138. [GPU] Paged decode kernel: 1 query vs a block table, reading blocks directly.
+- [ ] 139. [GPU] GQA-aware: 4 query heads share one K/V read.
+- [ ] 140. [GPU] Batched: all requests in one launch.
+- [ ] 141. [GPU] Split-K / flash-decoding: split long contexts across CTAs, merge with log-sum-exp.
+- [ ] 142. [GPU] Heuristic for the number of splits from batch and length.
+- [ ] 143. [GPU] GB/s achieved vs 864 GB/s; target above 70%.
+- [ ] 144. [GPU] Block size 16/32/64: kernel speed vs memory waste.
+- [ ] 145. [GPU] KV layout options; coalescing in ncu.
+- [ ] 146. [GPU] 128-bit vectorized K/V loads.
+- [ ] 147. [GPU] KV-cache write (scatter) fused into the QKV/RoPE epilogue.
+- [ ] 148. [GPU] int8/FP8 KV dequantize fused inside the decode kernel (int8 v1 done properly).
+- [ ] 149. [GPU] Per-token-head vs per-block scales.
+- [ ] 150. [GPU] FP8 e4m3 vs e5m2 KV: token match rate vs speed.
+- [ ] 151. [GPU] Cascade / shared-prefix attention: compute a shared prefix once.
+- [ ] 152. [GPU] Mixed prefill+decode batch: one kernel or two?
+- [ ] 153. [Mac] Tests: paged kernel vs dense reference on random block tables.
+- [ ] 154. [Mac] Edge cases: length 1, exactly one block, one more than a block.
+- [ ] 155. [GPU] vs FlashInfer and vLLM paged attention, same shapes.
+- [ ] 156. [GPU] CUDA-graph-compatible version: fixed max blocks, padded tables.
+- [ ] 157. [GPU] End-to-end ITL effect at batch 1, 8, 32, 128.
+- [ ] 158. [GPU] Max batch size gained (memory freed by removing gather copies).
+- [ ] 159. [Mac] Remove the gather path once proven, or keep it behind a flag.
+- [ ] 160. [GPU] Attention-sink / StreamingLLM truncation (exercise).
+- [ ] 161. [GPU] Multi-query decode for speculative verification (K+1 queries per request).
+- [ ] 162. [GPU] Tree-attention mask for tree speculation.
+- [ ] 163. [Mac] README: "decode is a memory-bandwidth problem", with your own curves.
+- [ ] 164. [GPU] L2 hit rate for KV reads when requests share a prefix.
+- [ ] 165. [GPU] Cost of block-table lookups (indirect loads) in ncu.
+
+## G. Small GPU jobs and fusion (166–185)
+- [ ] 166. [GPU] Count kernels per decoder layer today; set a fused target.
+- [ ] 167. [GPU] Wire the fused residual+RMSNorm kernel into `minimal_llama`.
+- [ ] 168. [GPU] SiLU-and-multiply (SwiGLU) as one kernel or a GEMM epilogue.
+- [ ] 169. [GPU] One RoPE kernel for Q and K.
+- [ ] 170. [GPU] RoPE fused with the KV-cache write.
+- [ ] 171. [GPU] Final RMSNorm fused with the LM-head input cast.
+- [ ] 172. [GPU] Each fused kernel's GB/s vs the copy-kernel ceiling.
+- [ ] 173. [GPU] Remove dtype-cast kernels (every `.to()` in the hot path).
+- [ ] 174. [GPU] Remove `.contiguous()` copies in the hot path.
+- [ ] 175. [GPU] Embedding lookup fused with the first RMSNorm.
+- [ ] 176. [GPU] torch.compile one decoder layer; compare its Triton with yours.
+- [ ] 177. [GPU] Liger kernels in inference vs your fusions.
+- [ ] 178. [Mac] Fusion-opportunity table: op pair, bytes saved, expected time saved.
+- [ ] 179. [GPU] Launch-overhead share at batch 1 before and after fusion.
+- [ ] 180. [GPU] One-layer "megakernel" at batch 1 (stretch).
+- [ ] 181. [Mac] Tests: fused output close to unfused output.
+- [ ] 182. [GPU] Fusion effect on CUDA-graph replay time.
+- [ ] 183. [GPU] Reduction kernels with different block sizes.
+- [ ] 184. [GPU] Vectorized elementwise kernels (bf16x2 packing).
+- [ ] 185. [Mac] "Every byte moved twice": trace one tensor's life through a layer.
+
+## H. Quantization (186–215)
+- [ ] 186. [Mac] Primer note: symmetric vs asymmetric; per-tensor, per-channel, per-group.
+- [ ] 187. [GPU] FP8 weight-only: accuracy on the finance test set.
+- [ ] 188. [GPU] FP8 W8A8 with dynamic per-token activation scales.
+- [ ] 189. [GPU] FP8 W8A8 with static calibrated scales; effect of the calibration set.
+- [ ] 190. [GPU] int8 W8A8 (SmoothQuant idea).
+- [ ] 191. [GPU] AWQ int4 in lightserve with your own kernel vs vLLM's Marlin numbers.
+- [ ] 192. [GPU] GPTQ int4 vs AWQ accuracy.
+- [ ] 193. [GPU] Group size 32/64/128: accuracy vs speed.
+- [ ] 194. [GPU] FP8 KV cache in lightserve, fused (see 148).
+- [ ] 195. [GPU] KV int4 (stretch): where accuracy collapses.
+- [ ] 196. [Mac] Accuracy harness for every quant config: WikiText ppl, 10-K check pile, finance QA.
+- [ ] 197. [Mac] Paired statistical test for accuracy differences (like the promotion gate).
+- [ ] 198. [GPU] Memory saved → extra batch size → throughput.
+- [ ] 199. [GPU] Where quantization stops helping as concurrency rises (AWQ: 2.8× → 1.17×).
+- [ ] 200. [GPU] Outlier analysis: activation max per channel per layer.
+- [ ] 201. [GPU] Mixed precision: sensitive layers kept in bf16.
+- [ ] 202. [GPU] Quantize the LM head or not: accuracy.
+- [ ] 203. [Mac] FP8 on H100 vs L40S: what changes (from the H100 notes).
+- [ ] 204. [GPU] QLoRA adapter served on a quantized base: accuracy drift.
+- [ ] 205. [GPU] Dequantize-then-GEMM vs fused (the int8 KV lesson again).
+- [ ] 206. [Mac] Teaching post: "why my int8 was slower".
+- [ ] 207. [GPU] 2:4 structured sparsity on Ada: accuracy and speed.
+- [ ] 208. [GPU] Speculative decoding with a quantized draft model.
+- [ ] 209. [GPU] Vocabulary pruning effect on the LM head (exercise).
+- [ ] 210. [Mac] Calibration-data contamination check (never calibrate on test).
+- [ ] 211. [GPU] Per-layer quantization error vs accuracy loss.
+- [ ] 212. [GPU] FP8 rounding modes for KV (stochastic vs nearest).
+- [ ] 213. [Mac] Quantization decision tree: when to use what.
+- [ ] 214. [GPU] vLLM fp8 vs lightserve fp8 head-to-head.
+- [ ] 215. [Mac] Quantization report card: all configs in one table.
+
+## I. Model runner and PyTorch overheads (216–240)
+- [ ] 216. [GPU] Find every GPU→CPU sync in a step: `torch.cuda.set_sync_debug_mode("warn")`.
+- [ ] 217. [GPU] Remove the `.item()` / `.tolist()` syncs in `execute_model`; keep tokens on the GPU.
+- [ ] 218. [GPU] Build positions and block tables on the GPU instead of Python lists.
+- [ ] 219. [GPU] Pinned host buffers + non-blocking copies for inputs.
+- [ ] 220. [GPU] Prepare step N+1 while the GPU runs step N (async scheduling).
+- [ ] 221. [GPU] A separate CUDA stream for KV-transfer copies.
+- [ ] 222. [Mac] Pre-allocate per-step tensors: no allocation in the hot loop.
+- [ ] 223. [GPU] Caching-allocator fragmentation over a 1-hour run.
+- [ ] 224. [GPU] `expandable_segments` allocator setting: effect on fragmentation.
+- [ ] 225. [Mac] Python overhead per step with a fake GPU (CPU-only timing).
+- [ ] 226. [GPU] `torch.inference_mode` everywhere; confirm autograd is off.
+- [ ] 227. [GPU] Replace Python loops that can become one fused call.
+- [ ] 228. [GPU] Pre-transpose weights at load time (no per-step transposes).
+- [ ] 229. [GPU] Faster model loading (safetensors mmap, parallel shards, direct to GPU).
+- [ ] 230. [GPU] Cold start: weight load → first token (matters for MLOps deploys).
+- [ ] 231. [Mac] Test: one engine step has zero host syncs.
+- [ ] 232. [GPU] Python 3.12 vs 3.13 free-threaded for scheduler speed (stretch).
+- [ ] 233. [GPU] GIL contention between the HTTP thread and the engine thread.
+- [ ] 234. [GPU] Engine in a separate process (shared memory or ZeroMQ).
+- [ ] 235. [GPU] Torch dispatcher overhead per op at batch 1.
+- [ ] 236. [GPU] CUDA stream priority for decode vs prefill (experiment).
+- [ ] 237. [Mac] Per-step CPU budget note: at 20 ms per token, how much Python is allowed?
+- [ ] 238. [GPU] `allow_tf32` effect on fp32 paths.
+- [ ] 239. [GPU] NUMA pinning of the engine to the GPU's CPU socket.
+- [ ] 240. [Mac] Write-up: "the CPU is the bottleneck at small batch" for inference.
+
+## J. CUDA graphs and torch.compile (241–260)
+- [ ] 241. [GPU] Capture the real engine decode step in a CUDA graph for one batch size.
+- [ ] 242. [GPU] One graph per batch-size bucket (1…256), padded to the bucket.
+- [ ] 243. [GPU] Capture time and memory per bucket.
+- [ ] 244. [GPU] Shared memory pool across graphs (`graph_pool_handle`).
+- [ ] 245. [GPU] Padding waste vs bucket granularity.
+- [ ] 246. [GPU] Graph speedup vs batch size.
+- [ ] 247. [GPU] Graph for the speculative verify step.
+- [ ] 248. [GPU] Piecewise graphs: everything except attention (vLLM v1 style).
+- [ ] 249. [Mac] Tests: graph replay equals eager output for each bucket.
+- [ ] 250. [GPU] torch.compile the decoder layer (`max-autotune-no-cudagraphs`) vs your kernels.
+- [ ] 251. [GPU] torch.compile `reduce-overhead` vs manual graphs.
+- [ ] 252. [GPU] Compile time and recompile counts with dynamic shapes; `mark_dynamic`.
+- [ ] 253. [GPU] Read what inductor fused, as a teacher.
+- [ ] 254. [GPU] Graph effect on p99 ITL (jitter).
+- [ ] 255. [GPU] Capture with the paged decode kernel (fixed-size block tables).
+- [ ] 256. [GPU] Graph invalidation on weight changes (adapter swap).
+- [ ] 257. [GPU] Conditional graph nodes (CUDA 12.4+): reading + small test.
+- [ ] 258. [Mac] "What can't go in a graph" list for this engine.
+- [ ] 259. [GPU] Graphs + multi-LoRA compatibility.
+- [ ] 260. [Mac] Graphs README with curves.
+
+## K. Picking the next token (sampling) and logits (261–275)
+- [ ] 261. [GPU] Temperature, top-k, top-p on the GPU (lightserve is greedy-only).
+- [ ] 262. [GPU] Fused top-k/top-p without a full sort (rejection sampling, FlashInfer-style).
+- [ ] 263. [GPU] Sort cost over a 128k vocab at batch 256.
+- [ ] 264. [GPU] Per-request sampling parameters in one batched kernel.
+- [ ] 265. [GPU] Repetition/frequency penalties on the GPU.
+- [ ] 266. [GPU] Cheap logprobs output (only when asked).
+- [ ] 267. [GPU] Structured-output (JSON grammar) masks: per-step cost.
+- [ ] 268. [GPU] Grammar masks built on the CPU while the GPU runs the forward.
+- [ ] 269. [Mac] Seeded sampling determinism across batch compositions.
+- [ ] 270. [GPU] Batch invariance: does output change with batch neighbours? Why?
+- [ ] 271. [GPU] fp32 vs bf16 logits: accuracy vs cost.
+- [ ] 272. [GPU] Skip the LM head for non-final prefill chunks.
+- [ ] 273. [GPU] Correct (non-greedy) speculative rejection sampling on the GPU.
+- [ ] 274. [Mac] Sampling-cost table by batch and vocab.
+- [ ] 275. [GPU] Detokenization CPU cost per token at batch 256.
+
+## L. The scheduler and batching (276–305)
+- [ ] 276. [Mac] Replay a recorded request trace through the scheduler with a fake model.
+- [ ] 277. [Mac] Profile `engine/scheduler.py` per step at 256 / 1,024 running requests.
+- [ ] 278. [Mac] Incremental data structures (no full rebuild of running lists per step).
+- [ ] 279. [Mac] Token-budget sweep (`max_num_batched_tokens`) in a simulator, then on the GPU.
+- [ ] 280. [GPU] Chunk-size sweep: TTFT vs ITL curve.
+- [ ] 281. [GPU] Prefill-first vs decode-first policies: goodput.
+- [ ] 282. [Mac] SLO-aware scheduling: prioritise requests about to miss TTFT.
+- [ ] 283. [Mac] Shortest-job-first by prompt length, with a starvation guard.
+- [ ] 284. [Mac] Per-tenant token budgets (fairness).
+- [ ] 285. [GPU] Max-running-requests cap: throughput vs ITL.
+- [ ] 286. [GPU] Head-of-line blocking from one 32k prompt.
+- [ ] 287. [Mac] Admission control: reject early when the queue predicts an SLO miss.
+- [ ] 288. [Mac] Queueing model (M/G/1 approximation) vs measurement.
+- [ ] 289. [GPU] Load ramp: find the knee where latency explodes.
+- [ ] 290. [GPU] Max sustainable QPS at a fixed SLO (goodput).
+- [ ] 291. [Mac] Offline simulation of preemption policies.
+- [ ] 292. [GPU] Recompute vs swap preemption: cross-over by context length.
+- [ ] 293. [GPU] Swap to CPU with pinned memory and an async stream.
+- [ ] 294. [Mac] Priority classes (interactive vs batch).
+- [ ] 295. [GPU] Mixed workload (long RAG prompts + short chat): interference.
+- [ ] 296. [Mac] Property-based tests (Hypothesis) for scheduler invariants on random traces.
+- [ ] 297. [GPU] Scheduler effect on GPU idle time (nsys gaps).
+- [ ] 298. [Mac] Multi-step scheduling (schedule once per N decode steps): CPU saved.
+- [ ] 299. [GPU] Abort/cancel handling cost under load.
+- [ ] 300. [Mac] "Scheduler design space" README.
+- [ ] 301. [GPU] Effect of known/predicted output length on scheduling.
+- [ ] 302. [Mac] Fake-engine scheduler benchmark in CI.
+- [ ] 303. [GPU] Batch-size-over-time plot from a real run.
+- [ ] 304. [GPU] Prefix-aware scheduling (group requests sharing a prefix).
+- [ ] 305. [Mac] Notes: this scheduler vs vLLM v1's design.
+
+## M. KV cache memory (306–325)
+- [ ] 306. [Mac] KV bytes per token for Llama-3-8B (layers × kv_heads × dim × 2 × dtype).
+- [ ] 307. [GPU] Tokens that fit at 0.9 GPU memory use.
+- [ ] 308. [GPU] Fragmentation: allocated blocks vs used tokens over time.
+- [ ] 309. [GPU] Block size vs waste and kernel speed (see 144).
+- [ ] 310. [GPU] Activation peak during long prefill; tune chunk size to free KV space.
+- [ ] 311. [GPU] CPU offload of cold KV blocks (tiered cache).
+- [ ] 312. [GPU] FP8 KV → batch-size gain.
+- [ ] 313. [Mac] Memory accounting test: parts add up to what torch reports.
+- [ ] 314. [GPU] Accurate startup memory profiling (how vLLM sizes the KV cache).
+- [ ] 315. [GPU] Out-of-memory behaviour: graceful rejection, not a crash.
+- [ ] 316. [GPU] Copy-on-write blocks for parallel sampling (n>1).
+- [ ] 317. [Mac] Beam-search memory sharing (exercise).
+- [ ] 318. [GPU] CUDA-graph memory pool effect on KV capacity.
+- [ ] 319. [GPU] 32k / 128k context on 48 GB: what breaks first?
+- [ ] 320. [Mac] Capacity planner: model, dtype, context, batch → GPU count.
+- [ ] 321. [GPU] KV eviction (H2O / SnapKV): accuracy vs memory (research exercise).
+- [ ] 322. [GPU] GPU → CPU → disk tiers for prefix reuse (LMCache idea).
+- [ ] 323. [GPU] KV offload transfer bandwidth vs what is needed.
+- [ ] 324. [Mac] README: "the KV cache is the real capacity limit".
+- [ ] 325. [GPU] Memory per request: lightserve vs vLLM, same config.
+
+## N. Prefix caching (326–340)
+- [ ] 326. [GPU] Hit rate on the RAG workload (shared system prompt + documents).
+- [ ] 327. [Mac] Eviction policies (LRU, LFU, cost-aware) in a simulator.
+- [ ] 328. [Mac] Prefix-cache hit-rate metric in Prometheus.
+- [ ] 329. [GPU] Block-hash cost at high QPS.
+- [ ] 330. [GPU] Prefix length vs TTFT, extended to 8k/16k (−68% at 2k so far).
+- [ ] 331. [Mac] Cache-aware routing across 2 replicas (simulator).
+- [ ] 332. [GPU] Reorder the RAG prompt so shared parts come first.
+- [ ] 333. [GPU] Prefix cache × chunked prefill interplay.
+- [ ] 334. [Mac] Cache correctness across adapter swaps (different LoRA → different cache).
+- [ ] 335. [GPU] Prefix cache + FP8 KV together.
+- [ ] 336. [Mac] Radix tree (SGLang) vs hash blocks (exercise).
+- [ ] 337. [GPU] Cache warming at deploy time.
+- [ ] 338. [GPU] Cache vs running-request capacity trade-off.
+- [ ] 339. [Mac] Prefix-cache playbook.
+- [ ] 340. [GPU] Multi-turn chat benchmark: caching conversation history.
+
+## O. Speculative decoding (341–355)
+- [ ] 341. [GPU] N-gram / prompt-lookup drafting (no draft model) on finance QA.
+- [ ] 342. [GPU] Acceptance rate for finance (alongside code vs prose).
+- [ ] 343. [Mac] Adaptive K by load: off above batch X (from the crossover data).
+- [ ] 344. [GPU] EAGLE-style draft head (needs training; reuse the training setup).
+- [ ] 345. [GPU] Medusa heads (exercise).
+- [ ] 346. [GPU] Tree speculation with tree attention (see 162).
+- [ ] 347. [GPU] Draft model's share of the profile.
+- [ ] 348. [GPU] Speculation + CUDA graphs.
+- [ ] 349. [GPU] Speculation + prefix caching.
+- [ ] 350. [Mac] Speedup cost model from acceptance, K and draft cost, checked against the data.
+- [ ] 351. [GPU] ITL distribution under speculation (bursty: report p99).
+- [ ] 352. [GPU] Quantized target with a bf16 draft.
+- [ ] 353. [GPU] Self-speculation by layer skipping (exercise).
+- [ ] 354. [GPU] Temperature vs acceptance.
+- [ ] 355. [Mac] "When speculation helps" decision chart.
+
+## P. Several GPUs and communication (356–380)
+- [ ] 356. [GPU] NCCL all-reduce bandwidth curve (1 KB–1 GB), 2 GPUs in one node.
+- [ ] 357. [GPU] Same across 2 nodes; explain the gap.
+- [ ] 358. [GPU] Tensor parallelism (column/row split) in lightserve.
+- [ ] 359. [GPU] All-reduce share per layer at batch 1 vs 64.
+- [ ] 360. [GPU] Overlap compute and communication.
+- [ ] 361. [GPU] Custom one-shot all-reduce for small messages vs NCCL.
+- [ ] 362. [GPU] TP=2 vs 2 replicas: throughput and latency.
+- [ ] 363. [GPU] Pipeline parallelism (2 stages): bubble measurement.
+- [ ] 364. [GPU] Expert parallelism on a small MoE model (exercise).
+- [ ] 365. [GPU] Replicas + load balancer: least-loaded vs round-robin.
+- [ ] 366. [Mac] Load-balancer simulator with KV-aware routing.
+- [ ] 367. [GPU] NCCL tuning (`NCCL_ALGO`, `NCCL_PROTO`, buffer sizes).
+- [ ] 368. [GPU] PCIe P2P vs copies through the host.
+- [ ] 369. [GPU] Serve 70B with TP (adapter already on HF).
+- [ ] 370. [Mac] TP communication cost formula per layer, checked by measurement.
+- [ ] 371. [GPU] Sequence parallelism for long prefill (exercise).
+- [ ] 372. [GPU] DDP training gradient-sync straggler (~120 ms/step): fix it.
+- [ ] 373. [GPU] `batch_rebalance` for DDP stragglers: verify the "not worth it" call cheaply.
+- [ ] 374. [GPU] FSDP on one node with 2 GPUs (vs the cross-node failure).
+- [ ] 375. [Mac] "Communication budget" README.
+- [ ] 376. [GPU] GPU-direct RDMA availability on Nebius nodes.
+- [ ] 377. [GPU] NCCL init time and its effect on cold start.
+- [ ] 378. [GPU] Collective timeouts and failure handling (kill one rank).
+- [ ] 379. [Mac] TP vs PP vs DP decision table.
+- [ ] 380. [GPU] Compare with vLLM TP=2.
+
+## Q. Prefill/decode split, multi-LoRA, front end, host, capstone (381–400)
+- [ ] 381. [GPU] Prefill/decode split at matched hardware (2 replicas vs 1P+1D).
+- [ ] 382. [GPU] KV transfer GPU→GPU without a CPU hop (replace `.cpu()` in `model/kv_cache.py` export).
+- [ ] 383. [GPU] Layer-by-layer pipelined KV transfer during prefill.
+- [ ] 384. [GPU] Multi-LoRA batched kernels (SGMV / Punica idea): 10 adapters, one base.
+- [ ] 385. [GPU] Adapter-swap latency vs adapter count.
+- [ ] 386. [GPU] Front-end ceiling with the fake engine: max requests/s and where the CPU goes.
+- [ ] 387. [GPU] Streaming overhead: SSE chunk size, flush frequency, JSON serialization (orjson).
+- [ ] 388. [GPU] Incremental detokenization; tokenizer in a separate process.
+- [ ] 389. [GPU] uvicorn workers / uvloop / httptools.
+- [ ] 390. [GPU] Request-log and tracing overhead at high QPS (OpenTelemetry sampling).
+- [ ] 391. [GPU] Keep-alive vs HTTP/2; the benchmark client's own connection pool.
+- [ ] 392. [GPU] CPU governor, IRQ affinity, THP, isolcpus revisited with the engine CPU-bound.
+- [ ] 393. [GPU] Docker vs bare metal, same benchmark.
+- [ ] 394. [Mac] Realistic workload generator: Poisson arrivals, real finance prompt lengths.
+- [ ] 395. [Mac] Goodput (% of requests meeting TTFT and ITL SLOs) as the headline number.
+- [ ] 396. [Mac] Cost per million tokens per configuration (Nebius prices).
+- [ ] 397. [Mac] Perf-regression CI job: kernel microbenchmarks + fake-engine scheduler benchmark.
+- [ ] 398. [GPU] lightserve vs vLLM per-kernel comparison table (gap analysis).
+- [ ] 399. [GPU] Same comparison vs SGLang and TensorRT-LLM on one config.
+- [ ] 400. [Mac] Capstone: "lightserve from X% to Y% of vLLM", every step's prediction vs result.
