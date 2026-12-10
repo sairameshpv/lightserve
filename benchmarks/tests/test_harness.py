@@ -1,0 +1,66 @@
+"""Tests for benchmarks/harness.py on a fake stopwatch: each call to the timed function moves the
+fake clock forward by a scripted amount, so we know exactly what bench() should report."""
+import pytest
+
+from benchmarks.harness import bench
+
+
+class FakeTimer:
+    """A stopwatch where the i-th call to fn() 'takes' durations_ms[i] milliseconds."""
+
+    def __init__(self, durations_ms):
+        self.durations_ms = list(durations_ms)
+        self.now_s = 0.0
+
+    def fn(self):
+        self.now_s += self.durations_ms.pop(0) / 1000
+
+    def clock(self):
+        return self.now_s
+
+
+def test_warmup_calls_are_not_counted():
+    t = FakeTimer([100, 100, 1, 2, 3])  # 2 slow warm-up calls, then 3 steady ones
+    r = bench(t.fn, warmup=2, repeats=3, clock=t.clock)
+    assert r["samples_ms"] == pytest.approx([1, 2, 3])
+    assert r["median_ms"] == pytest.approx(2)
+
+
+def test_reports_spread_not_just_median():
+    t = FakeTimer([10, 8, 12, 9, 11])  # rounds disagree: fastest 8, slowest 12, middle 10
+    r = bench(t.fn, warmup=0, repeats=5, clock=t.clock)
+    assert r["min_ms"] == pytest.approx(8)
+    assert r["max_ms"] == pytest.approx(12)
+    assert r["p90_ms"] == pytest.approx(12)  # nearest rank: 90% of 5 rounds rounds up to the 5th
+    assert r["spread_pct"] == pytest.approx(40)  # (12 - 8) / 10 = 40% of the median
+
+
+def _draws_during_bench(seed, module):
+    """Run bench on a fn that draws one random number per call; return all the draws."""
+    draws = []
+    bench(lambda: draws.append(float(module.rand(1)) if module.__name__ == "torch" else module.random()),
+          warmup=2, repeats=3, seed=seed)
+    return draws
+
+
+def test_same_seed_gives_same_inputs_python():
+    import random
+    assert _draws_during_bench(7, random) == _draws_during_bench(7, random)
+    assert _draws_during_bench(7, random) != _draws_during_bench(8, random)
+
+
+def test_same_seed_gives_same_inputs_torch():
+    torch = pytest.importorskip("torch")  # CI's benchmarks job may not install PyTorch
+    assert _draws_during_bench(7, torch) == _draws_during_bench(7, torch)
+
+
+def test_default_clock_on_a_machine_without_gpu_measures_real_time():
+    import time
+    r = bench(lambda: time.sleep(0.002), warmup=1, repeats=3)  # no clock given: real stopwatch
+    assert 2 <= r["median_ms"] < 50  # sleep(2 ms) takes at least 2 ms; generous upper bound
+
+
+def test_result_records_how_it_was_measured():
+    t = FakeTimer([1] * 7)
+    r = bench(t.fn, warmup=1, repeats=3, iters=2, seed=5, clock=t.clock)
+    assert r["settings"] == {"warmup": 1, "repeats": 3, "iters": 2, "seed": 5, "clock": "custom"}

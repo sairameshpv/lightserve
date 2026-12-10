@@ -1,0 +1,56 @@
+"""One timing tool for every experiment (syllabus item 1): warm up without counting, time
+`repeats` rounds of `iters` calls each, and report every round plus the median."""
+import random
+import statistics
+import time
+
+from benchmarks.ab.ab_stats import percentile
+
+
+def _gpu_round_ms(torch, fn, iters):
+    """One round timed by the GPU itself (CUDA events). NOT YET CHECKED ON A GPU: first real
+    use is syllabus item 3. The GPU runs work in the background, so a CPU stopwatch alone
+    would stop before the GPU finished; the events mark the GPU's own start and end."""
+    start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    start.record()
+    for _ in range(iters):
+        fn()
+    end.record()
+    torch.cuda.synchronize()  # wait for the GPU to really finish before reading the events
+    return start.elapsed_time(end) / iters
+
+
+def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None):
+    """Time fn(). Returns a dict; samples_ms holds the per-call time of each round.
+    clock=None: GPU events if a GPU is present, else time.perf_counter (tests pass a fake)."""
+    random.seed(seed)  # same seed -> same made-up inputs -> the same work is measured every run
+    try:
+        import torch
+        torch.manual_seed(seed)
+    except ImportError:  # e.g. a CPU-only CI job without PyTorch
+        torch = None
+    on_gpu = clock is None and torch is not None and torch.cuda.is_available()
+    clock_name = "cuda_events" if on_gpu else "perf_counter" if clock is None else "custom"
+    settings = {"warmup": warmup, "repeats": repeats, "iters": iters, "seed": seed, "clock": clock_name}
+    clock = clock or time.perf_counter
+    for _ in range(warmup):
+        fn()
+    if on_gpu:
+        torch.cuda.synchronize()  # don't let unfinished warm-up work leak into round 1
+    samples_ms = []
+    for _ in range(repeats):
+        if on_gpu:
+            samples_ms.append(_gpu_round_ms(torch, fn, iters))
+            continue
+        start = clock()
+        for _ in range(iters):
+            fn()
+        samples_ms.append((clock() - start) * 1000 / iters)
+    median = statistics.median(samples_ms)
+    lo, hi = min(samples_ms), max(samples_ms)
+    return {
+        "samples_ms": samples_ms, "median_ms": median, "min_ms": lo, "max_ms": hi,
+        "p90_ms": percentile(samples_ms, 90),
+        "spread_pct": (hi - lo) / median * 100,  # how far apart the rounds landed
+        "settings": settings,  # so a saved result says how it was measured
+    }

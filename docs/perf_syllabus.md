@@ -37,7 +37,7 @@ about any chip, and explaining results live. Do the take-home in its own repo, n
 - [ ] R9. [Mac] Open-source contributions: read vLLM's and SGLang's contributing guides; pick one "good first issue" or a small fix/benchmark found while doing this list; get one pull request merged, then aim for one a month.
 
 ## A. Measurement habits (1–25)
-- [ ] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread.
+- [x] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread. → [`benchmarks/harness.py`](../benchmarks/harness.py) (tests: `benchmarks/tests/test_harness.py`; GPU-event path not yet run on a GPU, first use in item 3)
 - [ ] 2. [Mac] Record the environment with each result: driver, CUDA, torch and Triton versions, git commit, GPU clocks.
 - [ ] 3. [GPU] Measure run-to-run noise: same benchmark 10 times, coefficient of variation.
 - [ ] 4. [Mac] "Minimum detectable effect" calculation: which changes are too small to see.
