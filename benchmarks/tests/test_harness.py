@@ -2,7 +2,7 @@
 fake clock forward by a scripted amount, so we know exactly what bench() should report."""
 import pytest
 
-from benchmarks.harness import bench
+from benchmarks.harness import bench, environment
 
 
 class FakeTimer:
@@ -64,3 +64,22 @@ def test_result_records_how_it_was_measured():
     t = FakeTimer([1] * 7)
     r = bench(t.fn, warmup=1, repeats=3, iters=2, seed=5, clock=t.clock)
     assert r["settings"] == {"warmup": 1, "repeats": 3, "iters": 2, "seed": 5, "clock": "custom"}
+
+
+def fake_run(cmd):
+    """Stands in for running git / nvidia-smi: canned answers, so the test is the same everywhere."""
+    if cmd[:2] == ["git", "rev-parse"]:
+        return "abc1234\n"
+    if cmd[:2] == ["git", "status"]:
+        return ""  # nothing uncommitted
+    if cmd[0] == "nvidia-smi":
+        return "0, NVIDIA L40S, 00000000:8D:00.0, Enabled, 2520, 2520, 2520, 350.00, 350.00, 570.86\n"
+    raise AssertionError(f"unexpected command {cmd}")
+
+
+def test_environment_records_commit_and_gpu():
+    env = environment(run=fake_run)
+    assert env["git_commit"] == "abc1234" and env["git_dirty"] is False
+    gpu = env["gpus"][0]
+    assert gpu["driver"] == "570.86" and gpu["sm_clock_mhz"] == 2520
+    assert {"python", "torch", "torch_cuda", "triton", "hostname", "when"} <= env.keys()

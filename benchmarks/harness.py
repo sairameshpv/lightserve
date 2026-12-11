@@ -1,10 +1,15 @@
 """One timing tool for every experiment (syllabus item 1): warm up without counting, time
 `repeats` rounds of `iters` calls each, and report every round plus the median."""
+import importlib
+import platform
 import random
 import statistics
+import subprocess
 import time
+from datetime import datetime, timezone
 
 from benchmarks.ab.ab_stats import percentile
+from infra.os.topology import QUERY, parse_gpus
 
 
 def _gpu_round_ms(torch, fn, iters):
@@ -18,6 +23,32 @@ def _gpu_round_ms(torch, fn, iters):
     end.record()
     torch.cuda.synchronize()  # wait for the GPU to really finish before reading the events
     return start.elapsed_time(end) / iters
+
+
+def _run(cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+
+
+def _version(module):
+    """A library's version, or None if it isn't installed here (e.g. Triton on the Mac)."""
+    try:
+        return importlib.import_module(module).__version__
+    except ImportError:
+        return None
+
+
+def environment(run=_run):
+    """What a result was measured on (syllabus item 2): library versions, git commit, GPU driver
+    and clocks. Two runs on different setups otherwise look like a speed-up or slow-down."""
+    torch_cuda = importlib.import_module("torch").version.cuda if _version("torch") else None
+    return {
+        "python": platform.python_version(), "torch": _version("torch"), "torch_cuda": torch_cuda,
+        "triton": _version("triton"),
+        "git_commit": run(["git", "rev-parse", "--short", "HEAD"]).strip(),
+        "git_dirty": run(["git", "status", "--porcelain"]).strip() != "",  # uncommitted edits?
+        "gpus": parse_gpus(run(["nvidia-smi", f"--query-gpu={QUERY}", "--format=csv,noheader,nounits"])),
+        "hostname": platform.node(), "when": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
 
 
 def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None):
