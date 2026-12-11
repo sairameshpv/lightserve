@@ -66,6 +66,12 @@ def test_result_records_how_it_was_measured():
     assert r["settings"] == {"warmup": 1, "repeats": 3, "iters": 2, "seed": 5, "clock": "custom"}
 
 
+def test_result_records_what_it_ran_on():
+    t = FakeTimer([1] * 2)
+    r = bench(t.fn, warmup=1, repeats=1, clock=t.clock)
+    assert r["env"]["python"] and "gpus" in r["env"]  # the machine's details ride along
+
+
 def fake_run(cmd):
     """Stands in for running git / nvidia-smi: canned answers, so the test is the same everywhere."""
     if cmd[:2] == ["git", "rev-parse"]:
@@ -83,3 +89,14 @@ def test_environment_records_commit_and_gpu():
     gpu = env["gpus"][0]
     assert gpu["driver"] == "570.86" and gpu["sm_clock_mhz"] == 2520
     assert {"python", "torch", "torch_cuda", "triton", "hostname", "when"} <= env.keys()
+
+
+def missing_commands(cmd):
+    """A machine with neither git nor nvidia-smi (e.g. the Mac has no nvidia-smi)."""
+    raise FileNotFoundError(cmd[0])
+
+
+def test_environment_without_git_or_gpu_says_unknown_instead_of_crashing():
+    env = environment(run=missing_commands)
+    assert env["git_commit"] is None and env["git_dirty"] is None and env["gpus"] is None
+    assert env["python"]  # the parts that don't need those commands are still filled in

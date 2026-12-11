@@ -38,7 +38,7 @@ about any chip, and explaining results live. Do the take-home in its own repo, n
 
 ## A. Measurement habits (1–25)
 - [x] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread. → [`benchmarks/harness.py`](../benchmarks/harness.py) (tests: `benchmarks/tests/test_harness.py`; GPU-event path not yet run on a GPU, first use in item 3)
-- [ ] 2. [Mac] Record the environment with each result: driver, CUDA, torch and Triton versions, git commit, GPU clocks.
+- [x] 2. [Mac] Record the environment with each result: driver, CUDA, torch and Triton versions, git commit, GPU clocks. → `environment()` in [`benchmarks/harness.py`](../benchmarks/harness.py), attached to every `bench()` result as `"env"`; missing tools recorded as `None` (GPU fields checked only with faked nvidia-smi output, first real run in item 3)
 - [ ] 3. [GPU] Measure run-to-run noise: same benchmark 10 times, coefficient of variation.
 - [ ] 4. [Mac] "Minimum detectable effect" calculation: which changes are too small to see.
 - [ ] 5. [Mac] Write the prediction down before each run (a field in the results JSON).

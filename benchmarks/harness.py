@@ -37,16 +37,28 @@ def _version(module):
         return None
 
 
+def _try(run, cmd):
+    """A command's output, or None if the command is missing (no nvidia-smi on the Mac) or fails
+    (e.g. not inside a git folder). A missing detail is recorded as unknown, never a crash."""
+    try:
+        return run(cmd)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def environment(run=_run):
     """What a result was measured on (syllabus item 2): library versions, git commit, GPU driver
     and clocks. Two runs on different setups otherwise look like a speed-up or slow-down."""
     torch_cuda = importlib.import_module("torch").version.cuda if _version("torch") else None
+    commit = _try(run, ["git", "rev-parse", "--short", "HEAD"])
+    status = _try(run, ["git", "status", "--porcelain"])
+    smi = _try(run, ["nvidia-smi", f"--query-gpu={QUERY}", "--format=csv,noheader,nounits"])
     return {
         "python": platform.python_version(), "torch": _version("torch"), "torch_cuda": torch_cuda,
         "triton": _version("triton"),
-        "git_commit": run(["git", "rev-parse", "--short", "HEAD"]).strip(),
-        "git_dirty": run(["git", "status", "--porcelain"]).strip() != "",  # uncommitted edits?
-        "gpus": parse_gpus(run(["nvidia-smi", f"--query-gpu={QUERY}", "--format=csv,noheader,nounits"])),
+        "git_commit": commit.strip() if commit is not None else None,
+        "git_dirty": status.strip() != "" if status is not None else None,  # uncommitted edits?
+        "gpus": parse_gpus(smi) if smi is not None else None,
         "hostname": platform.node(), "when": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
 
@@ -84,4 +96,5 @@ def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None):
         "p90_ms": percentile(samples_ms, 90),
         "spread_pct": (hi - lo) / median * 100,  # how far apart the rounds landed
         "settings": settings,  # so a saved result says how it was measured
+        "env": environment(),  # ...and what it was measured on
     }
