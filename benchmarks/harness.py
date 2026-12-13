@@ -63,9 +63,11 @@ def environment(run=_run):
     }
 
 
-def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None):
+def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None, prediction=None):
     """Time fn(). Returns a dict; samples_ms holds the per-call time of each round.
-    clock=None: GPU events if a GPU is present, else time.perf_counter (tests pass a fake)."""
+    clock=None: GPU events if a GPU is present, else time.perf_counter (tests pass a fake).
+    prediction: your guess written down BEFORE the run (syllabus item 5), kept with the result,
+    e.g. {"median_ms": 4.0, "why": "half the memory traffic"}."""
     random.seed(seed)  # same seed -> same made-up inputs -> the same work is measured every run
     try:
         import torch
@@ -91,10 +93,15 @@ def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None):
         samples_ms.append((clock() - start) * 1000 / iters)
     median = statistics.median(samples_ms)
     lo, hi = min(samples_ms), max(samples_ms)
+    guess_ms = (prediction or {}).get("median_ms")
+    # how far the guess missed: negative = guessed too fast, positive = guessed too slow
+    off_pct = (guess_ms - median) / median * 100 if guess_ms is not None else None
     return {
         "samples_ms": samples_ms, "median_ms": median, "min_ms": lo, "max_ms": hi,
         "p90_ms": percentile(samples_ms, 90),
         "spread_pct": (hi - lo) / median * 100,  # how far apart the rounds landed
         "settings": settings,  # so a saved result says how it was measured
         "env": environment(),  # ...and what it was measured on
+        "prediction": prediction,  # ...and what we expected before measuring
+        "prediction_off_pct": off_pct,
     }

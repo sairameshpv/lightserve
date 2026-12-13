@@ -41,7 +41,7 @@ about any chip, and explaining results live. Do the take-home in its own repo, n
 - [x] 2. [Mac] Record the environment with each result: driver, CUDA, torch and Triton versions, git commit, GPU clocks. → `environment()` in [`benchmarks/harness.py`](../benchmarks/harness.py), attached to every `bench()` result as `"env"`; missing tools recorded as `None` (GPU fields checked only with faked nvidia-smi output, first real run in item 3)
 - [ ] 3. [GPU] Measure run-to-run noise: same benchmark 10 times, coefficient of variation.
 - [ ] 4. [Mac] "Minimum detectable effect" calculation: which changes are too small to see.
-- [ ] 5. [Mac] Write the prediction down before each run (a field in the results JSON).
+- [x] 5. [Mac] Write the prediction down before each run (a field in the results JSON). → `bench(..., prediction={"median_ms": ..., "why": ...})` in [`benchmarks/harness.py`](../benchmarks/harness.py) keeps the guess as `"prediction"` and scores it as `"prediction_off_pct"` (negative = guessed too fast); first real run: guessed 2.1 ms for `sleep(2 ms)`, measured 2.52 ms, −16.6%
 - [ ] 6. [GPU] CUDA-event timing vs `time.perf_counter`: explain the difference.
 - [ ] 7. [GPU] Show the error from timing without `torch.cuda.synchronize()`.
 - [ ] 8. [GPU] Measure warm-up cost: Triton compile and autotune on first call.

@@ -72,6 +72,26 @@ def test_result_records_what_it_ran_on():
     assert r["env"]["python"] and "gpus" in r["env"]  # the machine's details ride along
 
 
+def test_result_keeps_the_prediction_written_before_the_run():
+    guess = {"median_ms": 4.0, "why": "half the memory traffic"}
+    t = FakeTimer([1] * 4)
+    with_guess = bench(t.fn, warmup=1, repeats=1, clock=t.clock, prediction=guess)
+    without = bench(t.fn, warmup=1, repeats=1, clock=t.clock)
+    assert with_guess["prediction"] == guess
+    assert without["prediction"] is None  # no guess written down: easy to spot later
+
+
+@pytest.mark.parametrize("guess, off_pct", [
+    ({"median_ms": 4.0, "why": "fewer loads"}, -20),  # guessed 4 ms, got 5 ms: 20% too fast
+    ({"why": "no number given"}, None),  # nothing to score
+    (None, None),  # no guess at all
+])
+def test_result_says_how_far_off_the_prediction_was(guess, off_pct):
+    t = FakeTimer([5] * 4)
+    r = bench(t.fn, warmup=1, repeats=3, clock=t.clock, prediction=guess)
+    assert r["prediction_off_pct"] == (pytest.approx(off_pct) if off_pct is not None else None)
+
+
 def fake_run(cmd):
     """Stands in for running git / nvidia-smi: canned answers, so the test is the same everywhere."""
     if cmd[:2] == ["git", "rev-parse"]:
