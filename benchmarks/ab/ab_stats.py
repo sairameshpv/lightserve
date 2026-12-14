@@ -26,6 +26,28 @@ def welch(a, b):
     return {"change_pct": (mb - ma) / ma * 100, "lo": (mb - ma - t * se) / ma * 100, "hi": (mb - ma + t * se) / ma * 100}
 
 
+# one-sided 80% t values by degrees of freedom: the extra margin to catch a real change 4 times in 5
+_T80 = [None, 1.376, 1.061, 0.978, 0.941, 0.920, 0.906, 0.896, 0.889, 0.883, 0.879,
+        0.876, 0.873, 0.870, 0.868, 0.866, 0.865, 0.863, 0.862, 0.861, 0.860,
+        0.859, 0.858, 0.858, 0.857, 0.856, 0.856, 0.855, 0.855, 0.854, 0.854]
+
+
+def min_detectable_effect(a, b, n_per_side=None):
+    """Smallest change (in % of A's mean) this many rounds at this noise would catch at least 80%
+    of the time with welch() + verdict() (syllabus item 4). Smaller real changes mostly come back "not sure".
+    n_per_side: plan a bigger (or smaller) test at the same per-round noise; default = rounds given."""
+    na, nb = (n_per_side, n_per_side) if n_per_side else (len(a), len(b))
+    va, vb = statistics.variance(a) / na, statistics.variance(b) / nb
+    se = math.sqrt(va + vb)
+    if se == 0:
+        return 0.0
+    # cautious: the fewest degrees of freedom welch() can end up with; the textbook formula's df
+    # over-promised at 3 rounds a side (caught ~60%, not 80%: welch's own df varies run to run)
+    df = min(na, nb) - 1
+    t95, t80 = (_T975[df], _T80[df]) if df < len(_T975) else (1.96, 0.842)
+    return (t95 + t80) * se / statistics.mean(a) * 100
+
+
 def round_order(n_per_side):
     """A B, B A, A B, ...: a steady drift (warming GPU, a neighbour starting) hits both sides
     about equally, which plain A B A B wouldn't."""

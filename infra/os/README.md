@@ -351,6 +351,23 @@ each round, the GPU log shows what the GPU did under load, and the machine was p
 6 rounds each (ABBAAB, 30 s warm-up + 60 s), ~205 requests a round, 0 failures. Every other measure
 was "not sure" too.
 
+**How small a change could these tests see?** (syllabus item 4, added 2026-12-13.) "Not sure" can
+mean "no effect" or "too blurry to tell". `min_detectable_effect()` in `benchmarks/ab/ab_stats.py`
+turns each test's round-to-round wobble into the smallest change it would catch at least 4 times in
+5 (a simulation in its tests checks that promise). On the deciding measure:
+
+| A/B | Could catch, 3 rounds a side (as run) | 10 a side | 20 a side |
+|---|---|---|---|
+| GPU clock locked at max (time/token p50) | 5.6% | 1.8% | 1.2% |
+| Huge pages (latency p99) | 9.6% | 3.1% | 2.1% |
+| Network backlog (latency p99) | 8.8% | 2.8% | 1.9% |
+
+So these tests could reliably catch only big effects (over ~6-10%); a 2-5% gain could still hide behind any of these
+"not sure"s. The GPU result stays the firmest "no" (its 95% range already ends at +4.1%, and the GPU
+log shows the clock at its maximum on both sides). To see ~3%, rerun one setting at 10 rounds a side
+(~30 min of rounds, one A/B per <1 h session). Caveats: the noise is estimated from only 3 rounds a
+side, so the 10/20 columns are rough, and they assume each round wobbles as much as on VM-3.
+
 - **Why the GPU lock changed nothing:** in all 343 samples of `gpu_samples.csv`, **both sides**, the
   SM clock sat at 2,500-2,599 MHz, with no power-cap, hardware or heat slowdown. Under this steady load
   the free clock already boosts to its maximum, so locking it has nothing to add. It might matter for

@@ -2,9 +2,12 @@
 identical sides (and do so honestly: few false alarms), catch a clear 10% slowdown, and never
 give a verdict it can't back (one round a side)."""
 import random
+import statistics
+
+import pytest
 
 from benchmarks.ab.ab_run import keep_window
-from benchmarks.ab.ab_stats import format_table, percentile, report, round_order, verdict, welch, window_tokens_per_s
+from benchmarks.ab.ab_stats import format_table, min_detectable_effect, percentile, report, round_order, verdict, welch, window_tokens_per_s
 
 
 def test_identical_values_change_zero_range_contains_zero():
@@ -28,6 +31,33 @@ def test_false_alarms_on_identical_sides_stay_under_five_percent():
         r = welch([rng.gauss(100, 3) for _ in range(3)], [rng.gauss(100, 3) for _ in range(3)])
         alarms += not (r["lo"] <= 0 <= r["hi"])
     assert alarms / 2000 <= 0.05
+
+
+def test_min_detectable_effect_matches_the_hand_worked_example():
+    """Rounds 100, 102, 98 on both sides: each side's average wobbles by 2/sqrt(3), together
+    sqrt(8/3) = 1.633; cautious 3 - 1 = 2 degrees of freedom -> 4.303 (95% range) + 1.061 (80% power)."""
+    assert min_detectable_effect([100, 102, 98], [100, 102, 98]) == pytest.approx(8.76, abs=0.01)
+
+
+def test_more_rounds_shrink_the_mde():
+    """Same wobble per round (2), planned as 10 rounds a side: averages wobble sqrt(2 * 4 / 10) =
+    0.894; 9 degrees of freedom -> 2.262 + 0.883. "How many rounds to see a 3% change?"."""
+    rounds = [100, 102, 98]
+    assert min_detectable_effect(rounds, rounds, n_per_side=10) == pytest.approx(2.81, abs=0.01)
+    assert min_detectable_effect(rounds, rounds, n_per_side=3) == min_detectable_effect(rounds, rounds)
+
+
+@pytest.mark.parametrize("n", [3, 10])
+def test_a_change_the_size_of_the_mde_is_caught_at_least_80_percent_of_the_time(n):
+    """Does the number mean what it says? Fake A/Bs where B really is slower by exactly the MDE
+    (noise 3 around 100): welch() + verdict() must call it "worse" at least 4 times in 5."""
+    base = [i - (n - 1) / 2 for i in range(n)]
+    rounds = [100 + 3 * x / statistics.stdev(base) for x in base]  # rounds that wobble by exactly 3
+    mde = min_detectable_effect(rounds, rounds)
+    rng = random.Random(0)
+    caught = sum(verdict(welch([rng.gauss(100, 3) for _ in range(n)], [rng.gauss(100 + mde, 3) for _ in range(n)]),
+                         lower_is_better=True) == "worse" for _ in range(2000))
+    assert 0.80 <= caught / 2000 <= 0.92  # cautious, but not wildly so
 
 
 def test_round_order_cancels_steady_drift():
