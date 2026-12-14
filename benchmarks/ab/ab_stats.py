@@ -6,6 +6,7 @@ called identical sides different 22% of the time; this stays under 5%), so cauti
 Pure Python, no numpy/scipy.
 """
 import math
+import random
 import statistics
 
 # two-sided 95% t critical values by degrees of freedom; df is rounded down (the cautious side)
@@ -58,6 +59,17 @@ def percentile(values, p):
     """Nearest-rank percentile: an actual measured value, no interpolation."""
     v = sorted(values)
     return v[max(0, -(-len(v) * p // 100) - 1)]
+
+
+def bootstrap_ci(values, p, resamples=2000, level=95, seed=0):
+    """A range for the p-th percentile ("percentile bootstrap"): re-draw the measured values with
+    replacement `resamples` times, take the percentile of each re-draw, and keep the middle
+    `level`% of those. It only reshuffles what was measured, so it can't reach past the slowest
+    round seen: trust it less with few rounds and for tail percentiles."""
+    rng = random.Random(seed)
+    estimates = sorted(percentile(rng.choices(values, k=len(values)), p) for _ in range(resamples))
+    k = math.ceil(resamples * (100 - level) / 200)  # how many re-draws to drop at each end
+    return estimates[k - 1], estimates[-k]  # e.g. 95%: the 50th lowest and 50th highest of 2000
 
 
 def verdict(r, lower_is_better):

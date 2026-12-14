@@ -50,6 +50,19 @@ def test_p99_is_blank_below_100_rounds():
     assert r["p99_ms"] is None  # with 10 rounds "p99" would just be the slowest round
 
 
+@pytest.mark.parametrize("field, value_field, enough", [("median_ci_ms", "median_ms", 6),
+                                                        ("p99_ci_ms", "p99_ms", 300)])
+def test_ranges_only_when_there_are_enough_rounds_to_trust_them(field, value_field, enough):
+    for n, expect_range in ((enough - 1, False), (enough, True)):  # item 12: coverage cut-offs
+        t = FakeTimer([1 + i % 7 for i in range(n)])  # rounds of 1-7 ms
+        r = bench(t.fn, warmup=0, repeats=n, clock=t.clock)
+        if not expect_range:
+            assert r[field] is None
+            continue
+        lo, hi = r[field]
+        assert lo <= r[value_field] <= hi
+
+
 def _draws_during_bench(seed, module):
     """Run bench on a fn that draws one random number per call; return all the draws."""
     draws = []

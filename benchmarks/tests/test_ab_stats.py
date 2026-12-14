@@ -1,13 +1,14 @@
 """Tests for benchmarks/ab/ab_stats.py on made-up timings: the A/B tool must say "not sure" for
 identical sides (and do so honestly: few false alarms), catch a clear 10% slowdown, and never
 give a verdict it can't back (one round a side)."""
+import math
 import random
 import statistics
 
 import pytest
 
 from benchmarks.ab.ab_run import keep_window
-from benchmarks.ab.ab_stats import format_table, min_detectable_effect, percentile, report, round_order, verdict, welch, window_tokens_per_s
+from benchmarks.ab.ab_stats import bootstrap_ci, format_table, min_detectable_effect, percentile, report, round_order, verdict, welch, window_tokens_per_s
 
 
 def test_identical_values_change_zero_range_contains_zero():
@@ -69,6 +70,35 @@ def test_percentile_nearest_rank():
     assert percentile(list(range(1, 101)), 50) == 50
     assert percentile(list(range(1, 101)), 99) == 99
     assert percentile([3.0], 99) == 3.0
+
+
+def test_bootstrap_range_contains_the_measured_value_and_repeats_with_the_seed():
+    values = random.Random(1).choices(range(90, 111), k=50)  # 50 made-up rounds, 90-110 ms
+    lo, hi = bootstrap_ci(values, 50, seed=7)
+    assert lo <= percentile(values, 50) <= hi
+    assert bootstrap_ci(values, 50, seed=7) == (lo, hi)  # same seed, same range
+
+
+def test_bootstrap_range_narrows_with_more_rounds():
+    rng = random.Random(2)
+    few, many = ([rng.gauss(100, 10) for _ in range(n)] for n in (10, 200))
+    width = {n: hi - lo for n, (lo, hi) in ((10, bootstrap_ci(few, 50)), (200, bootstrap_ci(many, 50)))}
+    assert width[200] < width[10] / 2  # 20x the data: roughly sqrt(20) ~ 4.5x narrower
+
+
+@pytest.mark.parametrize("p", [50, 99])
+def test_bootstrap_range_never_reaches_past_the_measured_rounds(p):
+    values = [10 * math.exp(random.Random(3).gauss(0, 0.5)) for _ in range(20)]
+    lo, hi = bootstrap_ci(values, p)
+    assert min(values) <= lo <= hi <= max(values)  # why a p99 range misses the true p99 so often
+
+
+def test_median_range_is_right_about_95_percent_of_the_time_at_10_rounds():
+    rng = random.Random(123)  # fake latencies (lognormal), true median exactly 10 ms
+    hits = sum(lo <= 10 <= hi for lo, hi in (bootstrap_ci(
+        [10 * math.exp(rng.gauss(0, 0.5)) for _ in range(10)], 50, resamples=500, seed=t)
+        for t in range(300)))
+    assert 0.88 <= hits / 300 <= 0.99  # measured 94.2% with 400 trials (item 12)
 
 
 def test_verdict_depends_on_direction():

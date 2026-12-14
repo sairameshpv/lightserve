@@ -8,7 +8,7 @@ import subprocess
 import time
 from datetime import datetime, timezone
 
-from benchmarks.ab.ab_stats import percentile
+from benchmarks.ab.ab_stats import bootstrap_ci, percentile
 from infra.os.topology import QUERY, parse_gpus
 
 
@@ -102,6 +102,10 @@ def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None, prediction=None
         # below 100 rounds the nearest-rank p99 is just the slowest round, so leave it blank
         "p99_ms": percentile(samples_ms, 99) if len(samples_ms) >= 100 else None,
         "mean_ms": statistics.mean(samples_ms),  # for contrast only: one slow round drags it up
+        # 95% ranges, only where a simulation showed them right ~95% of the time (item 12):
+        # the median's from 6 rounds, p99's from 300 (it can't reach past the slowest round)
+        "median_ci_ms": list(bootstrap_ci(samples_ms, 50)) if len(samples_ms) >= 6 else None,
+        "p99_ci_ms": list(bootstrap_ci(samples_ms, 99)) if len(samples_ms) >= 300 else None,
         "spread_pct": (hi - lo) / median * 100,  # how far apart the rounds landed
         "settings": settings,  # so a saved result says how it was measured
         "env": environment(),  # ...and what it was measured on
