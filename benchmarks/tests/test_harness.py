@@ -35,6 +35,21 @@ def test_reports_spread_not_just_median():
     assert r["spread_pct"] == pytest.approx(40)  # (12 - 8) / 10 = 40% of the median
 
 
+@pytest.mark.parametrize("slow_rounds, mean, p99", [(1, 1.99, 1), (2, 2.98, 100)])
+def test_mean_hides_the_tail_and_p99_needs_more_than_one_in_100(slow_rounds, mean, p99):
+    t = FakeTimer([1] * (100 - slow_rounds) + [100] * slow_rounds)  # 100 rounds, a few 100x slower
+    r = bench(t.fn, warmup=0, repeats=100, clock=t.clock)
+    assert r["median_ms"] == pytest.approx(1)  # the typical round
+    assert r["mean_ms"] == pytest.approx(mean)  # ~2-3 ms: a time no round actually took
+    assert r["p99_ms"] == pytest.approx(p99)  # 1 slow round in 100 is still "beaten by 99%"
+
+
+def test_p99_is_blank_below_100_rounds():
+    t = FakeTimer([1] * 10)
+    r = bench(t.fn, warmup=0, repeats=10, clock=t.clock)
+    assert r["p99_ms"] is None  # with 10 rounds "p99" would just be the slowest round
+
+
 def _draws_during_bench(seed, module):
     """Run bench on a fn that draws one random number per call; return all the draws."""
     draws = []

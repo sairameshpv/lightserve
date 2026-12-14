@@ -47,7 +47,7 @@ about any chip, and explaining results live. Do the take-home in its own repo, n
 - [ ] 8. [GPU] Measure warm-up cost: Triton compile and autotune on first call.
 - [ ] 9. [GPU] Lock GPU clocks (`nvidia-smi -lgc`): how much does noise drop?
 - [ ] 10. [GPU] Record temperature and power over a 10-minute run; look for thermal throttling.
-- [ ] 11. [Mac] Report p50/p90/p99, never only averages; note why averages hide tail delays.
+- [x] 11. [Mac] Report p50/p90/p99, never only averages; note why averages hide tail delays. → every `bench()` result in [`benchmarks/harness.py`](../benchmarks/harness.py) now has `median_ms`, `p90_ms`, `p99_ms` and `mean_ms` (the average, kept only for contrast). Why averages mislead: in 100 rounds where 99 take 1 ms and one takes 100 ms, the average is 1.99 ms. No round took that long, and the number hides both the typical case (1 ms) and the stall (100 ms). p99 has a limit too: one slow round in 100 still leaves p99 at 1 ms, and it only jumps to 100 ms at two slow rounds. So `p99_ms` is left blank below 100 rounds, where it would just be the slowest round (tests: `test_mean_hides_the_tail_and_p99_needs_more_than_one_in_100`, `test_p99_is_blank_below_100_rounds`)
 - [ ] 12. [Mac] Bootstrap confidence intervals for latency percentiles.
 - [ ] 13. [Mac] Paired comparisons: interleave A and B runs (ABAB) to cancel drift.
 - [ ] 14. [Mac] A "how to read this benchmark" note for one existing README.

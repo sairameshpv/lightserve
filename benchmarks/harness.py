@@ -99,6 +99,9 @@ def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None, prediction=None
     return {
         "samples_ms": samples_ms, "median_ms": median, "min_ms": lo, "max_ms": hi,
         "p90_ms": percentile(samples_ms, 90),
+        # below 100 rounds the nearest-rank p99 is just the slowest round, so leave it blank
+        "p99_ms": percentile(samples_ms, 99) if len(samples_ms) >= 100 else None,
+        "mean_ms": statistics.mean(samples_ms),  # for contrast only: one slow round drags it up
         "spread_pct": (hi - lo) / median * 100,  # how far apart the rounds landed
         "settings": settings,  # so a saved result says how it was measured
         "env": environment(),  # ...and what it was measured on
