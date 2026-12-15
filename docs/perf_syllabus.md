@@ -1,14 +1,20 @@
-# Performance engineering syllabus for lightserve (400 items)
+# Performance engineering syllabus for lightserve (500 items)
 
 A practice list: each item is one small, real exercise in this repo, from "does my stopwatch work"
 down to GPU instructions and back up to cost per million tokens. The habit loop for every item:
 **predict → measure → explain the gap → change one thing → measure again**.
 
 **Tags:** **[Mac]** = no GPU needed (good for a daily commit). **[GPU]** = needs a Nebius
-session; batch several that share a setup, keep each session under 1 hour.
+session; batch several that share a setup, keep each session under 1 hour. **[Linux]** = any
+Linux machine, no GPU needed (e.g. a cheap CPU VM); eBPF and most host tools don't run on the Mac.
 Tick an item (`[x]`) in the same commit that does it, with a link to the result.
 
+**Levels (section R):** **L1** Beginner: run the tool, read its output. **L2** Practitioner: find a
+real bottleneck. **L3** Expert: write your own tools and fix what you find. **L4** Distinguished:
+methods, fleet-wide design, teaching others, contributing upstream.
+
 **Suggested order:** A → B → C → F (decode kernel) → I → J → G → D → H → L → the rest.
+Section R (host and OS) runs alongside: start with 401–408 while doing A.
 Good first items: 20 (probe fix, already diagnosed) and 136 (cost of the current decode path).
 
 ## Triton learning path (T1–T8, about 6–8 weeks, runs alongside the list)
@@ -23,18 +29,140 @@ kernels in `TRITON_INTERPRET=1` mode (slow, on the CPU) to check correctness; ti
 - [ ] T7. [GPU] ncu on that kernel (items 59–63) and a short "% of ideal" report (item 143).
 - [ ] T8. [Mac] Explain one kernel out loud in 10 minutes without notes (interview rehearsal).
 
-## Interview readiness (R1–R9, alongside the list)
+## R. The host and operating system (401–500)
+What the GPU-focused list misses: CPU, host memory, disks, containers, virtual machines,
+languages and the Linux kernel, seen through perf, eBPF and bpftrace. Within each area, items go from basic to advanced (L1 → L4).
+
+### Method and tools (401–415)
+- [ ] 401. [Mac] L1 USE checklist (utilization, saturation, errors) for one serving node: CPU, RAM, disk, network, GPU.
+- [ ] 402. [Linux] L1 The "60-second analysis" on an idle VM (uptime, dmesg, vmstat, mpstat, pidstat, iostat, free, sar): what each column means.
+- [ ] 403. [GPU] L1 Same 60-second analysis during a lightserve load test; compare with idle.
+- [ ] 404. [Mac] L1 Diagram of the layers one request crosses (app → Python → syscalls → kernel → driver → hardware) and which tool sees each.
+- [ ] 405. [Linux] L1 `perf stat`: cycles, instructions, IPC (instructions per cycle), cache misses on a C loop and a Python loop.
+- [ ] 406. [Linux] L1 `perf record` + flame graph of a CPU-bound Python script, with and without `python -X perf`.
+- [ ] 407. [Linux] L1 Install bpftrace; one-liners: syscalls by process, files opened, new processes.
+- [ ] 408. [Linux] L2 BCC tool tour (execsnoop, opensnoop, biolatency, runqlat, offcputime, tcplife): one sentence each on what it showed.
+- [ ] 409. [Linux] L2 First bpftrace script: histogram of `read()` sizes for one process.
+- [ ] 410. [Linux] L2 Tracepoints vs kprobes vs uprobes vs USDT: trace one of each; how stable each is across versions.
+- [ ] 411. [Linux] L2 Overhead of tracing itself: cost per event of a bpftrace probe on a syscall-heavy benchmark.
+- [ ] 412. [Linux] L3 A small libbpf/CO-RE tool in C: per-process run-queue wait histogram.
+- [ ] 413. [GPU] L3 uprobe on `cuLaunchKernel`: kernel launches per decode step seen from the host; compare with nsys (item 166).
+- [ ] 414. [Linux] L3 Read a rejection from the eBPF verifier, fix the program, explain the rule it broke.
+- [ ] 415. [Mac] L4 One-page "which tool answers which question" guide for the repo.
+
+### CPU (416–430)
+- [ ] 416. [Linux] L1 Load average vs CPU busy %: a disk-bound and a CPU-bound load with the same load average.
+- [ ] 417. [Linux] L1 `mpstat -P ALL`: find the one hot core under a single-threaded Python loop.
+- [ ] 418. [GPU] L2 `runqlat` on the engine under load: how long engine threads wait for a CPU.
+- [ ] 419. [GPU] L2 Off-CPU flame graph of the engine (locks, I/O, GPU waits) next to py-spy's on-CPU graph (item 70).
+- [ ] 420. [GPU] L2 Voluntary vs forced context switches of the engine thread (`pidstat -w`); links item 73.
+- [ ] 421. [Linux] L2 CPU caches: row- vs column-order array walk in C, cache misses with `perf stat`.
+- [ ] 422. [Linux] L2 Branch mispredictions: sorted vs unsorted data loop.
+- [ ] 423. [Linux] L2 Top-down analysis (`perf stat --topdown`): front-end- vs back-end-bound on two microbenchmarks.
+- [ ] 424. [GPU] L2 Pin the engine thread and tokenizer threads to separate cores (`taskset`); p99 effect.
+- [ ] 425. [GPU] L3 Interrupt time (`%soft`, `%irq`) at high request rates; bpftrace on irq tracepoints.
+- [ ] 426. [Linux] L3 Hyperthreading on vs off for the fake-engine scheduler benchmark (item 302).
+- [ ] 427. [Linux] L3 `turbostat`: frequency and sleep states (C-states) under load; wake-up cost on p99.
+- [ ] 428. [Linux] L3 Scheduling classes (normal, `nice`, `SCHED_FIFO`) for the engine thread with a noisy neighbour.
+- [ ] 429. [Linux] L3 Lock contention in Python threads: bpftrace on futex wait time per lock.
+- [ ] 430. [Mac] L4 Write-up: where the host CPU time of one decode step goes, layer by layer, with evidence from 418–429.
+
+### Memory (431–444)
+- [ ] 431. [Linux] L1 `free`/`vmstat`: page cache vs used vs available; drop caches and watch a model read refill it.
+- [ ] 432. [Linux] L1 RSS vs VSZ vs PSS of the engine (`smaps_rollup`): what "memory used" really means.
+- [ ] 433. [Linux] L2 Page faults (minor vs major) while loading safetensors via mmap; links item 229.
+- [ ] 434. [Linux] L2 Host memory bandwidth (STREAM) vs the datasheet: host twin of item 27.
+- [ ] 435. [GPU] L2 Pinned vs pageable copy bandwidth host↔GPU; the cost of pinning itself.
+- [ ] 436. [Linux] L2 Transparent huge pages always/madvise/never: page faults and TLB misses on a large array.
+- [ ] 437. [GPU] L2 `numastat` for the engine; local vs remote memory access; links item 239.
+- [ ] 438. [Linux] L2 Leak hunting: engine RSS over 10,000 requests; `memleak` (eBPF) on allocations.
+- [ ] 439. [Linux] L3 glibc malloc vs jemalloc vs tcmalloc (`LD_PRELOAD`) for the front end: RSS and latency.
+- [ ] 440. [Linux] L3 Memory pressure: PSI (pressure stall information) and latency while the kernel reclaims memory.
+- [ ] 441. [Linux] L3 Provoke the OOM killer in a memory-limited container; read the `dmesg` report; `oom_score_adj`.
+- [ ] 442. [Linux] L3 1 GB huge pages for the pinned staging buffer: does copy bandwidth change?
+- [ ] 443. [Linux] L3 False sharing between two threads in C; find it with `perf c2c`.
+- [ ] 444. [Mac] L4 Write-up: host memory budget for a serving node (staging, page cache, pinned pools, Python heap) and VM sizing.
+
+### Disks and file systems (445–456)
+- [ ] 445. [Linux] L1 `iostat -x` columns (await, %util, queue size) while reading one model shard.
+- [ ] 446. [Linux] L1 `fio`: sequential vs random, 4 KB vs 1 MB, queue depth 1 vs 32 on the Nebius disk vs its spec.
+- [ ] 447. [Linux] L2 `biolatency`/`biosnoop` during model load: latency of every disk I/O.
+- [ ] 448. [Linux] L2 Page cache hit rate (`cachestat`): cold vs warm model load; links item 230.
+- [ ] 449. [Linux] L2 Network disk vs local NVMe on Nebius: same fio, same model load.
+- [ ] 450. [Linux] L2 Read-ahead size (`blockdev --setra`) and sequential model load time.
+- [ ] 451. [Linux] L3 ext4 vs xfs for safetensors loads; fsync cost when writing a training checkpoint.
+- [ ] 452. [Linux] L3 `ext4slower`/`xfsslower` during a checkpoint save: which file operations are slow.
+- [ ] 453. [Linux] L3 Buffered vs direct I/O vs mmap vs io_uring for loading weights.
+- [ ] 454. [GPU] L3 GPUDirect Storage idea (disk → GPU with no CPU copy), or why this VM can't; vs item 229.
+- [ ] 455. [Linux] L3 I/O scheduler (none vs mq-deadline) on NVMe under mixed reads.
+- [ ] 456. [Mac] L4 Write-up: cold-start budget (disk, page cache, parsing, host→GPU copy, warm-up) and the order to fix them.
+
+### Containers (457–466)
+- [ ] 457. [Linux] L1 A container = namespaces + cgroups: read the lightserve container's `cpu.max` and `memory.max`.
+- [ ] 458. [Linux] L1 `docker stats` vs host tools for the same container.
+- [ ] 459. [Linux] L2 CPU throttling: set a CPU limit, read `cpu.stat` throttled counts, p99 effect.
+- [ ] 460. [Linux] L2 Run perf/bpftrace from the host on a process inside a container (PID namespaces, symbol paths).
+- [ ] 461. [Linux] L2 Page cache inside a memory limit: why a container is OOM-killed while `free` looks fine.
+- [ ] 462. [GPU] L2 Item 393 split by layer: CPU, syscalls, Docker bridge vs host network.
+- [ ] 463. [Linux] L3 Bridge vs host networking latency, measured with bpftrace on TCP tracepoints.
+- [ ] 464. [Linux] L3 Overlay file system cost: model load from overlayfs vs a bind mount.
+- [ ] 465. [Linux] L3 Kubernetes requests/limits and the static CPU manager on kind: pinning effect (MLOps phase 3 link).
+- [ ] 466. [Linux] L4 Profiling many containers at once: tag stacks by cgroup in a bpftrace/BCC profile.
+
+### Virtual machines (467–474)
+- [ ] 467. [Linux] L1 Identify the hypervisor and what a vCPU really is (`systemd-detect-virt`, `lscpu`, `dmesg`).
+- [ ] 468. [Linux] L1 Steal time (`%st`) over one hour.
+- [ ] 469. [Linux] L2 Clock sources (tsc vs kvm-clock) and the cost of reading the time; effect on the harness (item 1).
+- [ ] 470. [Linux] L2 VM exits: cost of a cpuid/rdtsc-heavy loop in a guest; what a guest can and can't see.
+- [ ] 471. [Linux] L2 Two VM sizes of the same family: are vCPUs hyperthread siblings?
+- [ ] 472. [GPU] L3 GPU passthrough: PCIe link width/speed, host→GPU bandwidth vs the bare-metal spec, IOMMU effect.
+- [ ] 473. [Linux] L3 Noisy neighbour (item 18) again, with steal time and last-level-cache misses over time.
+- [ ] 474. [Mac] L4 Write-up: what virtualization costs a serving node, and when bare metal is worth paying for.
+
+### Languages and runtimes (475–486)
+- [ ] 475. [Linux] L1 Python names in `perf` (`-X perf`, `PYTHONPERFSUPPORT`) vs py-spy flame graphs.
+- [ ] 476. [Linux] L1 One hot loop in Python, NumPy and C: time and IPC, and why they differ.
+- [ ] 477. [Linux] L2 Python garbage-collector pauses while serving (`gc.callbacks`); `gc.freeze()` after load.
+- [ ] 478. [Linux] L2 CPython USDT probes: function entry and GC start/stop with bpftrace.
+- [ ] 479. [Linux] L2 Import time (`-X importtime`) of the engine.
+- [ ] 480. [Linux] L2 `tracemalloc` vs RSS for the scheduler's request objects.
+- [ ] 481. [Linux] L3 Rewrite one hot scheduler function in Rust (PyO3) or C: before/after, worth it?
+- [ ] 482. [Linux] L3 Cython or mypyc on the scheduler module: speed-up vs effort.
+- [ ] 483. [Linux] L3 PyTorch's C++ dispatch cost per op with `perf` (frame pointers).
+- [ ] 484. [Linux] L3 Stack walking: frame pointers vs DWARF vs LBR; why frames go missing.
+- [ ] 485. [Linux] L3 JIT code in profiles: perf map files for Node or Java.
+- [ ] 486. [Mac] L4 Write-up: when to leave Python in a serving stack, with evidence and vLLM/SGLang's choices.
+
+### Kernel internals (487–494)
+- [ ] 487. [Linux] L2 Syscall cost (`getpid`/`read` loop); vDSO `clock_gettime` vs real syscalls.
+- [ ] 488. [Linux] L2 `syscount`/`argdist` per request: item 74 redone with eBPF at lower overhead.
+- [ ] 489. [Linux] L3 `epoll_wait` wake-ups per request in uvicorn; links item 389.
+- [ ] 490. [Linux] L3 Kernel CPU profile (`perf record -a -g`): what the kernel does while serving.
+- [ ] 491. [Linux] L3 NIC queues and interrupt spreading (RSS/RPS) at high request rates; item 392 with eBPF evidence.
+- [ ] 492. [Linux] L3 NVIDIA driver `ioctl`s per decode step, traced by command with bpftrace.
+- [ ] 493. [Linux] L4 A custom bpftrace tool for a lightserve question, documented like a man page, in the repo.
+- [ ] 494. [Linux] L4 Read one kernel path end to end (`read()` → page cache → block layer) and annotate it.
+
+### Distinguished level (495–500)
+- [ ] 495. [Mac] L4 Design always-on profiling for a fleet of serving nodes (overhead budget, storage, queries).
+- [ ] 496. [Linux] L4 Prototype it: an always-on eBPF profiler on one node for an hour, overhead measured.
+- [ ] 497. [Mac] L4 Capacity model per GPU node: CPU, RAM, disk, network, from items 403–474.
+- [ ] 498. [Mac] L4 Performance checklist for design reviews: what to ask before a launch.
+- [ ] 499. [Mac] L4 Teach it: a 30-minute talk or blog post on one host-side finding.
+- [ ] 500. [Linux] L4 Upstream: one merged fix, tool or doc in bpftrace, BCC, perf or py-spy.
+
+## Interview readiness (IV1–IV9, alongside the list)
 Covers what the GPU-focused list misses: cycle-level optimization on a non-GPU machine, reasoning
 about any chip, and explaining results live. Do the take-home in its own repo, not in lightserve.
-- [ ] R1. [Mac] Clone Anthropic's public take-home (`anthropics/original_performance_takehome`); read the simulator and run the tests.
-- [ ] R2. [Mac] Write a cost model of the starter kernel: where do the 147,734 baseline cycles go?
-- [ ] R3. [Mac] One optimization per day (vectorize, reorder, pack instructions); log cycles before and after, with a prediction.
-- [ ] R4. [Mac] Write up the take-home: each step's prediction vs measured cycles.
-- [ ] R5. [Mac] "Any chip" habit: for one syllabus item a week, one paragraph on how it changes on a chip with no shared memory or a wider vector unit.
-- [ ] R6. [Mac] Scale habit: for one result a week, one paragraph on what changes at 1,000 chips.
-- [ ] R7. [Mac] Weekly: explain one README result out loud in 5 minutes.
-- [ ] R8. [Mac] Timed practice: a 60-minute coding or optimization problem, solved without help.
-- [ ] R9. [Mac] Open-source contributions: read vLLM's and SGLang's contributing guides; pick one "good first issue" or a small fix/benchmark found while doing this list; get one pull request merged, then aim for one a month.
+- [ ] IV1. [Mac] Clone Anthropic's public take-home (`anthropics/original_performance_takehome`); read the simulator and run the tests.
+- [ ] IV2. [Mac] Write a cost model of the starter kernel: where do the 147,734 baseline cycles go?
+- [ ] IV3. [Mac] One optimization per day (vectorize, reorder, pack instructions); log cycles before and after, with a prediction.
+- [ ] IV4. [Mac] Write up the take-home: each step's prediction vs measured cycles.
+- [ ] IV5. [Mac] "Any chip" habit: for one syllabus item a week, one paragraph on how it changes on a chip with no shared memory or a wider vector unit.
+- [ ] IV6. [Mac] Scale habit: for one result a week, one paragraph on what changes at 1,000 chips.
+- [ ] IV7. [Mac] Weekly: explain one README result out loud in 5 minutes.
+- [ ] IV8. [Mac] Timed practice: a 60-minute coding or optimization problem, solved without help.
+- [ ] IV9. [Mac] Open-source contributions: read vLLM's and SGLang's contributing guides; pick one "good first issue" or a small fix/benchmark found while doing this list; get one pull request merged, then aim for one a month.
 
 ## A. Measurement habits (1–25)
 - [x] 1. [Mac] One benchmark harness for every experiment: fixed seed, warm-up runs, N repeats, median and spread. → [`benchmarks/harness.py`](../benchmarks/harness.py) (tests: `benchmarks/tests/test_harness.py`; GPU-event path not yet run on a GPU, first use in item 3)
