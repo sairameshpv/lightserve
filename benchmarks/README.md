@@ -41,6 +41,27 @@ python3 benchmarks/summarize_locust_results.py
 | sglang | 30 | 1041 | 0 | 8.68 | 4.20 | 6.20 | 6.40 | 6.43 |
 | sglang | 50 | 1511 | 0 | 12.59 | 4.70 | 7.00 | 7.20 | 7.30 |
 
+### How to read this table (traps checked against `locust_results/`)
+
+1. **Only requests that finished inside the 120 s are timed.** A request still running at the end is
+   counted nowhere, so slow requests drop out and the timings look better than they were. The worst
+   case is lightserve at 50 users: its p50 of 30 s looks *faster* than 86 s at 10 users, but all 14
+   counted requests had finished by second 57 and none finished in the last 62 s. Each of the 50
+   users always has one request open, so 50 were left out at the end, each already running for
+   over 62 s; at least 36 of them were first requests, open for the whole 119 s. For vLLM and
+   SGLang (2.6-3.9 s a request on average) the 10-50 left out of 400-1,800 make little difference.
+2. **Locust rounds each time to about 2 significant digits before working out the percentiles**
+   (`bucket_response_time()` in Locust's `stats.py`): 1-10 s to the nearest 0.1 s, 10 s and over
+   to the nearest 1 s. The max isn't rounded. That's why lightserve at 10 users shows p99 117.00 s,
+   *above* its max of 116.74 s, and every lightserve-50 percentile reads exactly 30.00.
+3. **With 13-31 requests, p95 and p99 are just the slowest one or two requests.** At 13 or 14
+   requests both are the single slowest one; at 31, p95 is the second-slowest and p99 the slowest,
+   and rounding (trap 2) makes them both 101 s. They say nothing about a "1 in 100" tail here.
+4. **Each row is one run, with no repeats, so there's no noise range.** "vLLM somewhat ahead of
+   SGLang" compares one run of each; a second run could narrow or flip small gaps like 3.70 vs
+   4.20 s. The "Baseline benchmark results" table at the bottom of this file is a different tool
+   (`run_baseline.py`, tokens per second, 1,010 prompts run 4 times over), not comparable to this one.
+
 **Reading this**: vLLM and SGLang land in the same ballpark (both real,
 optimized production engines -- vLLM somewhat ahead at this concurrency,
 SGLang's p95/p99 growing a bit faster with concurrency here), both roughly
