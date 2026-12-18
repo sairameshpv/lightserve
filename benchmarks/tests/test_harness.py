@@ -1,8 +1,10 @@
 """Tests for benchmarks/harness.py on a fake stopwatch: each call to the timed function moves the
 fake clock forward by a scripted amount, so we know exactly what bench() should report."""
+import csv
+
 import pytest
 
-from benchmarks.harness import bench, environment
+from benchmarks.harness import bench, environment, register
 
 
 class FakeTimer:
@@ -148,3 +150,25 @@ def test_environment_without_git_or_gpu_says_unknown_instead_of_crashing():
     env = environment(run=missing_commands)
     assert env["git_commit"] is None and env["git_dirty"] is None and env["gpus"] is None
     assert env["python"]  # the parts that don't need those commands are still filled in
+
+
+def fake_result(guess_ms, median_ms):
+    """Just the bench() fields register() reads."""
+    return {"median_ms": median_ms, "prediction": {"median_ms": guess_ms, "why": "a hunch"},
+            "env": {"when": "2026-12-16T10:00:00+00:00", "git_commit": "abc1234"}}
+
+
+def test_register_scores_each_guess_and_writes_the_header_once(tmp_path):
+    path = tmp_path / "register.csv"
+    register(fake_result(2.1, 2.52), "sleep 2 ms", item=5, path=path)  # 16.7% too fast: wrong
+    register(fake_result(10.9, 10.0), "9% off", path=path)  # within 10%: right
+    rows = list(csv.DictReader(path.open()))
+    assert [r["right"] for r in rows] == ["no", "yes"]  # one header line, then two rows
+    assert rows[0]["off_pct"] == "-16.7" and rows[0]["item"] == "5" and rows[0]["unit"] == "ms"
+    assert rows[0]["date"] == "2026-12-16" and rows[0]["git_commit"] == "abc1234"
+    assert rows[0]["why"] == "a hunch"
+
+
+def test_register_refuses_a_result_without_a_prediction(tmp_path):
+    with pytest.raises(ValueError, match="prediction"):
+        register({"median_ms": 1.0, "prediction": None, "env": {}}, "no guess", path=tmp_path / "r.csv")
