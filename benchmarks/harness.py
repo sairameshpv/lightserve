@@ -1,5 +1,6 @@
 """One timing tool for every experiment (syllabus item 1): warm up without counting, time
 `repeats` rounds of `iters` calls each, and report every round plus the median."""
+import csv
 import importlib
 import platform
 import random
@@ -7,9 +8,13 @@ import statistics
 import subprocess
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 from benchmarks.ab.ab_stats import bootstrap_ci, percentile
 from infra.os.topology import QUERY, parse_gpus
+
+REGISTER = Path(__file__).parent / "results_register.csv"
+COLUMNS = ["date", "item", "experiment", "predicted", "measured", "unit", "off_pct", "right", "why", "git_commit"]
 
 
 def _gpu_round_ms(torch, fn, iters):
@@ -112,3 +117,22 @@ def bench(fn, warmup=5, repeats=10, iters=1, seed=0, clock=None, prediction=None
         "prediction": prediction,  # ...and what we expected before measuring
         "prediction_off_pct": off_pct,
     }
+
+
+def register(result, experiment, item=None, path=REGISTER):
+    """Add one row to the results register (syllabus item 16): the guess, what was measured, and
+    right ("yes") if the guess was within 10% of it. Call it only for runs worth keeping."""
+    guess = (result.get("prediction") or {}).get("median_ms")
+    if guess is None:
+        raise ValueError("no prediction in this result: nothing to score (pass prediction= to bench())")
+    measured, env = result["median_ms"], result.get("env") or {}
+    off = (guess - measured) / measured * 100  # negative = guessed too fast, as in bench()
+    path = Path(path)
+    new_file = not path.exists()
+    with path.open("a", newline="") as f:
+        w = csv.writer(f)
+        if new_file:
+            w.writerow(COLUMNS)
+        w.writerow([(env.get("when") or "")[:10], item or "", experiment, guess, round(measured, 3), "ms",
+                    round(off, 1), "yes" if abs(off) <= 10 else "no", result["prediction"].get("why", ""),
+                    env.get("git_commit") or ""])

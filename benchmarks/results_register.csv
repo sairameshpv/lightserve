@@ -1,0 +1,4 @@
+date,item,experiment,predicted,measured,unit,off_pct,right,why,git_commit
+2026-12-12,5,time.sleep(2 ms) on the Mac,2.1,2.52,ms,-16.7,no,,ea976f7
+2026-12-14,12,bootstrap median range: hit rate at 10 rounds,88,94.2,%,-6.6,yes,,881774c
+2026-12-14,12,bootstrap p99 range: hit rate at 100 rounds,55,62.7,%,-12.3,no,,881774c
